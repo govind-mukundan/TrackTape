@@ -29,13 +29,17 @@ Click **Open music browser • Chrome** before starting a recording. TrackTape c
 
 Play a few seconds to check the meter after pressing Start recording. Close the music browser before quitting TrackTape. The virtual devices disappear on exit and a still-playing browser may fall back to your speakers. Reopen the music browser from TrackTape each session. If you disconnect your normal speakers, check the system default again before recording.
 
-## Existing Firefox window
+## Dedicated Firefox window
 
-Click **Route Firefox to TrackTape** and start playback in Firefox. This selects the virtual speaker and follows all Firefox playback streams until TrackTape closes. Leave other Firefox tabs silent. New playback streams can take about a second to move, so start playback briefly and verify routing before recording. Pause playback before quitting. Use a fresh TrackTape session when switching between Chrome and Firefox.
+Click **Open music browser • Firefox**. TrackTape opens an independent Firefox process with its own profile and selects TrackTape Virtual Output. Sign in once in this new window. The Snap profile lives in `~/snap/firefox/common/tracktape-profile`, and the native Firefox profile in `~/.config/tracktape-firefox`.
+
+Keep the system default on your everyday speakers. Only the new process receives the virtual output setting. All tabs and windows opened in that dedicated instance share its route. Regular Firefox windows keep their existing audio destination. If using the old all-Firefox routing, finish the recording and close the old TrackTape first. Close the dedicated browser before quitting TrackTape, and restart TrackTape to switch between dedicated browsers.
+
+The media player must match the dedicated profile for TrackTape to accept its song metadata. When that cannot be verified, automatic mode can still use audio analysis and quiet gaps.
 
 ## Recording and listening outputs
 
-**Recording output** is the device whose audio TrackTape captures. Use **Route Firefox to TrackTape** to record Firefox separately. Choose a speaker or headphones under **Listening output** to hear a copy. You can change this choice during recording. **Off** stops only the copy. If you record a physical speaker directly, that speaker still plays. Selecting the same device twice adds no extra playback.
+**Recording output** is the device whose audio TrackTape captures. Use **Open music browser • Firefox** to record Firefox separately. Choose a speaker or headphones under **Listening output** to hear a copy. You can change this choice during recording. **Off** stops only the copy. If you record a physical speaker directly, that speaker still plays. Selecting the same device twice adds no extra playback.
 
 TrackTape remembers your listening choice and waits for disconnected speakers to return. It refreshes listening devices every two seconds. On launch, select a source, route a browser or start recording to activate the remembered choice. Closing TrackTape stops monitoring. Pause Firefox first to prevent playback moving to the default speaker.
 

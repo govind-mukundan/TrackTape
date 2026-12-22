@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 import json
 import subprocess
 import time
@@ -49,33 +51,35 @@ class Outputs:
 
 
 def browser(profile, url='about:blank'):
-    import os
     return subprocess.Popen(['google-chrome', '--user-data-dir='+str(profile),
                              '--no-first-run','--no-default-browser-check', '--new-window',url],
                             env=dict(os.environ,PULSE_SINK=NAME),
                             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 
-def follow_firefox():
-    nodes = json.loads(subprocess.check_output(['pw-dump']))
-    destinations = set()
-    streams = {}
-    links = set()
-    for node in nodes:
-        info = node.get('info') or {}
-        props = info.get('props', {})
-        if props.get('node.name') == NAME:
-            destinations.add(node['id'])
-        if props.get('media.class') == 'Stream/Output/Audio' and (
-                props.get('application.name','').lower() == 'firefox' or
-                props.get('application.process.binary') == 'firefox'):
-            streams[node['id']] = props.get('object.serial')
-        if 'output-node-id' in info:
-            links.add((info['output-node-id'], info['input-node-id']))
-    if not destinations:
-        raise RuntimeError('Virtual speaker unavailable. Click Route Firefox again.')
-    for stream in streams:
-        if not any((stream, dest) in links for dest in destinations):
-            subprocess.run(['pw-metadata','-n','default',str(stream),'target.object',NAME,'Spa:String'],
-                           check=True,stdout=subprocess.DEVNULL,timeout=2)
-    return len(streams)
+def firefox_profile():
+    if Path('/snap/bin/firefox').exists():
+        return Path.home()/'snap/firefox/common/tracktape-profile'
+    return Path.home()/'.config'/'tracktape-firefox'
+
+
+def firefox(profile):
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    executable = '/snap/bin/firefox' if Path('/snap/bin/firefox').exists() else 'firefox'
+    return subprocess.Popen([executable, '-no-remote', '-new-instance', '-profile',
+                             str(profile), 'about:blank'],
+                            env=dict(os.environ, PULSE_SINK=NAME),
+                            stdout=subprocess.DEVNULL)
+
+
+def owns_profile(pid, profile):
+    """Verify a media player belongs to the explicitly launched browser profile."""
+    try:
+        args = Path(f'/proc/{int(pid)}/cmdline').read_bytes().split(b'\0')
+    except (OSError, TypeError, ValueError):
+        return False
+    path = os.fsencode(profile)
+    if b'--user-data-dir='+path in args:
+        return True
+    return any(flag in (b'-profile', b'--profile') and value == path
+               for flag, value in zip(args,args[1:]))

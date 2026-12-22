@@ -1,3 +1,4 @@
+import virtual
 import naming
 import artwork
 from concurrent.futures import ThreadPoolExecutor
@@ -65,19 +66,13 @@ def _watch(folder, stop, position, profile, covers):
             else:
                 names = [player]
             for name in names:
-                if profile == 'firefox':
-                    if not name.lower().startswith('org.mpris.mediaplayer2.firefox'):
-                        continue
-                elif profile and not player:
-                    from pathlib import Path
+                if profile:
                     pid = call('org.freedesktop.DBus','/org/freedesktop/DBus',
                                'org.freedesktop.DBus','GetConnectionUnixProcessID',
                                GLib.Variant('(s)',(name,)))
-                    try:
-                        args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-                    except OSError:
-                        continue
-                    if ('--user-data-dir='+str(profile)).encode() not in args:
+                    if not virtual.owns_profile(pid,profile):
+                        if name == player:
+                            player = previous = pending = None
                         continue
                 props = call(name,'/org/mpris/MediaPlayer2','org.freedesktop.DBus.Properties',
                              'GetAll',GLib.Variant('(s)',('org.mpris.MediaPlayer2.Player',)))

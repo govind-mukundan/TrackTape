@@ -41,8 +41,9 @@ class Recorder(Gtk.ApplicationWindow):
         line.append(self.sink)
         self.refresh = button(line,'Refresh',self.scan)
         self.outputs = virtual.Outputs()
-        self.firefox_timer = None
-        self.firefox = button(row(),'Route Firefox to TrackTape',self.route_firefox)
+        self.chrome_launched = False
+        self.firefox_process = None
+        self.firefox = button(row(),'Open music browser • Firefox',self.launch_firefox)
         self.music = button(row(),'Open music browser • Chrome',self.launch_music)
         self.profile = Path.home()/'.config'/'tracktape-chrome'
         self.monitor = listening.Monitor()
@@ -229,35 +230,38 @@ class Recorder(Gtk.ApplicationWindow):
         self.listen_status.set_text(msg+self.save_error)
         return True
 
-    def route_firefox(self,*_):
+    def launch_firefox(self,*_):
+        if self.chrome_launched:
+            self.status.set_text('Close the music Chrome window and restart TrackTape to switch browsers.')
+            return
         try:
             serial = self.outputs.start()
             self.scan(select=serial)
-            if self.follow_firefox() and not self.firefox_timer:
-                self.firefox_timer = GLib.timeout_add_seconds(1,self.follow_firefox)
+            if self.firefox_process is not None and self.firefox_process.poll() is None:
+                self.status.set_text('Use the dedicated Firefox window already open.')
+                return
+            profile = virtual.firefox_profile()
+            self.firefox_process = virtual.firefox(profile)
+            self.profile = profile
+            self.status.set_text('Play music in the new Firefox window. Use only that profile for music.')
+            GLib.timeout_add_seconds(3,self.check_firefox)
         except Exception as e:
             self.status.set_text(str(e))
 
-    def follow_firefox(self):
-        try:
-            count = virtual.follow_firefox()
-            if not self.busy:
-                self.status.set_text('Routing all Firefox playback. Keep other Firefox tabs quiet.'
-                                     if count else 'Waiting for playback in Firefox…')
-            return True
-        except Exception as e:
-            self.firefox_timer = None
-            self.status.set_text(str(e))
-            return False
+    def check_firefox(self):
+        if self.firefox_process.poll() is not None and not self.busy:
+            self.status.set_text('Firefox exited. Close any previous dedicated Firefox window and try again.')
+        return False
 
     def launch_music(self,*_):
-        if self.firefox_timer:
-            self.status.set_text('Restart TrackTape to switch from Firefox routing to Chrome.')
+        if self.firefox_process is not None:
+            self.status.set_text('Close the music Firefox window and restart TrackTape to switch browsers.')
             return
         try:
             serial = self.outputs.start()
             self.scan(select=serial)
             virtual.browser(self.profile)
+            self.chrome_launched = True
             self.status.set_text('Play music in the separate Chrome window. Keep Ubuntu’s default output unchanged.')
         except Exception as e:
             self.status.set_text(str(e))
@@ -316,8 +320,6 @@ class Recorder(Gtk.ApplicationWindow):
         self.stopped = False
         self.stop_watch = threading.Event()
         profile = self.profile if self.sink.get_selected_item().get_string()==virtual.LABEL else None
-        if profile and self.firefox_timer:
-            profile = "firefox"
         self.watcher = threading.Thread(target=detection.watch,
             args=(folder,self.stop_watch,lambda: self.count//audio.BLOCK,profile))
         self.watcher.start()
@@ -399,8 +401,6 @@ class Recorder(Gtk.ApplicationWindow):
         if self.busy:
             self.status.set_text('Stop recording and wait for export before closing.')
         if not self.busy:
-            if self.firefox_timer:
-                GLib.source_remove(self.firefox_timer)
             GLib.source_remove(self.listen_timer)
             self.monitor.stop()
             self.outputs.close()
