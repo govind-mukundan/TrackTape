@@ -21,7 +21,15 @@ def clean(text, budget):
     return ' '.join(text.split()).encode('utf8')[:budget].decode('utf8','ignore').strip(' .')
 
 
-def tracks(folder, spans):
+def filename_stem(number, title, artist, title_first=False):
+    t, a = clean(title,140), clean(artist,80)
+    if not t:
+        return f'Track {number:03}'
+    fields = (t,a) if title_first else (a,t)
+    return f'{number:03} - ' + ' - '.join(filter(None, fields))
+
+
+def tracks(folder, spans, first_number=1, title_first=False):
     events = {}
     path = folder/'songs.jsonl'
     if path.exists():
@@ -33,7 +41,7 @@ def tracks(folder, spans):
             except (ValueError, KeyError, TypeError):
                 continue
     previous_end = 0
-    index = 0
+    index = first_number - 1
     for start,end in spans:
         # Accept updates during the preceding gap or shortly after the onset.
         # Never carry a stale title across a silence-only split.
@@ -44,9 +52,7 @@ def tracks(folder, spans):
         if title.strip().casefold() == 'advertisement':
             continue
         index += 1
-        t, a = clean(title,140), clean(artist,80)
-        label = f'{a} - {t}' if a else t
-        stem = f'{index:03} - {label}' if t else f'Track {index:03}'
+        stem = filename_stem(index, title, artist, title_first)
         yield (start,end), (stem, title, artist, album if isinstance(album,str) else '', tick)
 
 

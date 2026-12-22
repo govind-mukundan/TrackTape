@@ -56,3 +56,9 @@ Artwork requires Pillow. Local file and inline image URLs are supported. TrackTa
 ## Advertisement filtering
 
 MP3 and WAV exports skip tracks whose saved title is exactly Advertisement, ignoring case and surrounding whitespace. Filenames and MP3 track tags are numbered consecutively in playback order. Unlabelled audio is retained. The original session recording and metadata stay intact.
+
+## Filename preferences
+
+Choose **Start at** (1–99999) and **Artist – Track name** or **Track name – Artist** under Export format. The example updates as you edit. For example, choose 27 and title first for `027 - Track name - Artist.mp3`. The same order applies to WAV. MP3 track tags follow the numbering. Skipped advertisements consume no numbers.
+
+TrackTape remembers the chosen starting number for each export. To continue a collection, set it to the next unused number. Split again applies these preferences to the latest session in a new folder. Existing files stay unchanged.

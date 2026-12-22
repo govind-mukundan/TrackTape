@@ -51,3 +51,21 @@ class Naming(unittest.TestCase):
             self.assertEqual(count,2)
             self.assertTrue((dest/'002 - Band - Advertisement Song.mp3').read_bytes().startswith(
                 mp3.tags('Advertisement Song','Band',2)))
+
+    def test_custom_numbers_and_order(self):
+        import mp3
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder/'session.pcm').write_bytes(b'\x00\x20'*audio.BLOCK*150)
+            (folder/'player.txt').write_text('100 200')
+            for i,title in enumerate(['First','Advertisement','Next']):
+                naming.save(folder,i*100,title,'Band')
+            dest,n = audio.split(folder,output='mp3',first_number=27,title_first=True)
+            self.assertEqual(n,2)
+            for i,title in enumerate(['First','Next'],27):
+                p = dest/f'{i:03} - {title} - Band.mp3'
+                self.assertTrue(p.read_bytes().startswith(mp3.tags(title,'Band',i)))
+            dest,n = audio.split(folder,first_number=999)
+            self.assertTrue((dest/'1000 - Band - Next.wav').exists())
+            self.assertEqual(naming.filename_stem(27,'Solo','',True),'027 - Solo')
+            self.assertEqual(naming.filename_stem(28,'','',True),'Track 028')

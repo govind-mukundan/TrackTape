@@ -65,7 +65,7 @@ def player_cuts(db, threshold, gap, manual, reported):
         yield m
 
 
-def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
+def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False):
     raw = folder/'session.pcm'
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
@@ -91,7 +91,7 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
             (folder/'estimates.txt').write_text(''.join(f'{m}\n' for m in cuts))
         if not spans:
             raise ValueError('No sound above the threshold. Try a lower dB setting.')
-        exports = list(naming.tracks(folder, spans))
+        exports = list(naming.tracks(folder, spans, first_number, title_first))
         if not exports:
             raise ValueError('All detected tracks were labelled Advertisement. No files exported.')
         dest = folder/'Tracks'
@@ -100,7 +100,7 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
             i += 1
             dest = folder/f'Tracks {i}'
         dest.mkdir()
-        for index, ((a,b), track) in enumerate(exports,1):
+        for index, ((a,b), track) in enumerate(exports,first_number):
             stem, title, artist, album, tick = track
             src.seek(a*BLOCK)
             chunks = read_blocks(src, (b-a)*BLOCK)

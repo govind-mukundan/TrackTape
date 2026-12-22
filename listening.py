@@ -20,12 +20,14 @@ def load():
     return dict(listen=False, gap=1.2, threshold=-48, mode=0)
 
 
-def save(listen, gap, threshold, mode, output=None):
+def save(listen, gap, threshold, mode, output=None, first_number=None, title_first=False):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix('.tmp')
     values = dict(listen=listen, gap=gap, threshold=threshold, mode=mode)
     if output:
         values['output'] = output
+    if first_number is not None:
+        values.update(first_number=first_number, title_first=title_first)
     tmp.write_text(json.dumps(values))
     tmp.replace(CONFIG)
 
