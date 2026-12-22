@@ -83,3 +83,28 @@ def owns_profile(pid, profile):
         return True
     return any(flag in (b'-profile', b'--profile') and value == path
                for flag, value in zip(args,args[1:]))
+
+
+def follow_firefox():
+    nodes = json.loads(subprocess.check_output(['pw-dump']))
+    destinations = set()
+    streams = set()
+    links = set()
+    for node in nodes:
+        info = node.get('info') or {}
+        props = info.get('props', {})
+        if props.get('node.name') == NAME and props.get('media.class') == 'Audio/Sink':
+            destinations.add(node['id'])
+        if props.get('media.class') == 'Stream/Output/Audio' and (
+                props.get('application.name','').lower() == 'firefox' or
+                props.get('application.process.binary') == 'firefox'):
+            streams.add(node['id'])
+        if 'output-node-id' in info:
+            links.add((info['output-node-id'], info['input-node-id']))
+    if not destinations:
+        raise RuntimeError('Virtual speaker unavailable. Click Route Firefox again.')
+    for stream in streams:
+        if not any((stream, dest) in links for dest in destinations):
+            subprocess.run(['pw-metadata','-n','default',str(stream),'target.object',NAME,'Spa:String'],
+                           check=True,stdout=subprocess.DEVNULL,timeout=2)
+    return len(streams)

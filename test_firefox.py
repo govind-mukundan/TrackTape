@@ -35,3 +35,24 @@ class FirefoxIsolation(unittest.TestCase):
             self.assertEqual(virtual.owns_profile(123,profile),expected)
         read.side_effect = PermissionError()
         self.assertFalse(virtual.owns_profile(123,profile))
+
+    @patch('virtual.subprocess.run')
+    @patch('virtual.subprocess.check_output')
+    def test_existing_only_moves_unrouted_firefox(self, dump, run):
+        import json
+        def node(i, kind, name):
+            return {'id':i,'info':{'props':{'media.class':kind,'node.name':name,'application.name':name}}}
+        nodes = [node(1,'Audio/Sink',virtual.NAME),node(2,'Stream/Output/Audio','Firefox'),
+                 node(3,'Stream/Output/Audio','Chrome'),node(4,'Stream/Output/Audio','Firefox'),
+                 node(5,'Stream/Input/Audio','Firefox'),{'info':{'output-node-id':4,'input-node-id':1}}]
+        dump.return_value = json.dumps(nodes)
+        self.assertEqual(virtual.follow_firefox(),2)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][3:6],['2','target.object',virtual.NAME])
+
+    def test_firefox_choice_saved(self):
+        import listening
+        with TemporaryDirectory() as d, patch.object(listening,'CONFIG',Path(d)/'prefs.json'):
+            for mode in ('existing','dedicated'):
+                listening.save(False,1.2,-48,0,firefox_mode=mode)
+                self.assertEqual(listening.load()['firefox_mode'],mode)

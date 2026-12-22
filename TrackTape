@@ -43,11 +43,17 @@ class Recorder(Gtk.ApplicationWindow):
         self.outputs = virtual.Outputs()
         self.chrome_launched = False
         self.firefox_process = None
-        self.firefox = button(row(),'Open music browser • Firefox',self.launch_firefox)
+        prefs = listening.load()
+        self.firefox_timer = None
+        line = row()
+        self.firefox_choice = Gtk.DropDown.new_from_strings(['Existing Firefox • all tabs','Dedicated Firefox • separate login'])
+        self.firefox_choice.set_selected(0 if prefs.get('firefox_mode')=='existing' else 1)
+        line.append(self.firefox_choice)
+        self.firefox = button(line,'',self.launch_firefox)
+        self.firefox_label()
         self.music = button(row(),'Open music browser • Chrome',self.launch_music)
         self.profile = Path.home()/'.config'/'tracktape-chrome'
         self.monitor = listening.Monitor()
-        prefs = listening.load()
         line = row()
         line.append(Gtk.Label(label='Listening output',hexpand=True,xalign=0))
         self.speaker, self.speaker_label = listening.preference(prefs)
@@ -124,6 +130,7 @@ class Recorder(Gtk.ApplicationWindow):
         self.connect('close-request',self.closing)
         self.scan()
         self.save_error = ''
+        self.firefox_choice.connect('notify::selected',self.preferences_changed)
         self.listen.connect('notify::selected',self.select_listener)
         self.sink.connect('notify::selected',self.recording_changed)
         self.gap.connect('value-changed',self.preferences_changed)
@@ -173,12 +180,18 @@ class Recorder(Gtk.ApplicationWindow):
         stem = naming.filename_stem(opts['first_number'],'Track name','Artist',opts['title_first'])
         self.preview.set_text(f'Example   {stem}.{self.output_format()}')
 
+    def firefox_label(self):
+        existing = self.firefox_choice.get_selected()==0
+        self.firefox.set_label('Route Firefox' if existing else 'Open Firefox')
+        return 'existing' if existing else 'dedicated'
+
     def preferences_changed(self,*_):
         self.preview_name()
+        firefox_mode = self.firefox_label()
         try:
             listening.save(bool(self.speaker),self.gap.get_value(),
                            self.limit.get_value(),self.detect.get_selected(),self.output_format(),mp3_dir=self.mp3_dir,
-                           speaker=self.speaker,speaker_label=self.speaker_label,**self.naming_options())
+                           speaker=self.speaker,speaker_label=self.speaker_label,firefox_mode=firefox_mode,**self.naming_options())
             self.save_error = ''
         except OSError:
             self.save_error = ' • Settings could not be saved'
@@ -230,6 +243,16 @@ class Recorder(Gtk.ApplicationWindow):
         self.listen_status.set_text(msg+self.save_error)
         return True
 
+    def follow_firefox(self, announce=False):
+        try:
+            count = virtual.follow_firefox()
+            if announce and not self.busy:
+                self.status.set_text('Routing all Firefox tabs. Keep unrelated tabs silent.'
+                                     if count else 'Firefox routing enabled. Start playback in your signed-in window.')
+        except Exception as e:
+            self.status.set_text(f'Firefox routing error: {e}')
+        return True
+
     def launch_firefox(self,*_):
         if self.chrome_launched:
             self.status.set_text('Close the music Chrome window and restart TrackTape to switch browsers.')
@@ -237,11 +260,19 @@ class Recorder(Gtk.ApplicationWindow):
         try:
             serial = self.outputs.start()
             self.scan(select=serial)
+            if self.firefox_choice.get_selected()==0:
+                self.profile = 'existing-firefox'
+                self.firefox_choice.set_sensitive(False)
+                self.follow_firefox(announce=True)
+                if self.firefox_timer is None:
+                    self.firefox_timer = GLib.timeout_add_seconds(1,self.follow_firefox)
+                return
             if self.firefox_process is not None and self.firefox_process.poll() is None:
                 self.status.set_text('Use the dedicated Firefox window already open.')
                 return
             profile = virtual.firefox_profile()
             self.firefox_process = virtual.firefox(profile)
+            self.firefox_choice.set_sensitive(False)
             self.profile = profile
             self.status.set_text('Play music in the new Firefox window. Use only that profile for music.')
             GLib.timeout_add_seconds(3,self.check_firefox)
@@ -254,13 +285,14 @@ class Recorder(Gtk.ApplicationWindow):
         return False
 
     def launch_music(self,*_):
-        if self.firefox_process is not None:
-            self.status.set_text('Close the music Firefox window and restart TrackTape to switch browsers.')
+        if self.firefox_process is not None or self.firefox_timer is not None:
+            self.status.set_text('Restart TrackTape to switch browsers.')
             return
         try:
             serial = self.outputs.start()
             self.scan(select=serial)
             virtual.browser(self.profile)
+            self.firefox_choice.set_sensitive(False)
             self.chrome_launched = True
             self.status.set_text('Play music in the separate Chrome window. Keep Ubuntu’s default output unchanged.')
         except Exception as e:
@@ -295,6 +327,8 @@ class Recorder(Gtk.ApplicationWindow):
         live = state == 'live'
         for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect,self.format_menu,self.first,self.order,self.destination):
             w.set_sensitive(not self.busy)
+        self.firefox_choice.set_sensitive(not self.busy and not self.chrome_launched
+                                          and self.firefox_process is None and self.firefox_timer is None)
         self.record.set_sensitive(live or (not self.busy and bool(self.ids)))
         self.record.set_label('Stop and split' if live else 'Start recording')
         self.mark.set_sensitive(live)
@@ -401,6 +435,8 @@ class Recorder(Gtk.ApplicationWindow):
         if self.busy:
             self.status.set_text('Stop recording and wait for export before closing.')
         if not self.busy:
+            if self.firefox_timer is not None:
+                GLib.source_remove(self.firefox_timer)
             GLib.source_remove(self.listen_timer)
             self.monitor.stop()
             self.outputs.close()

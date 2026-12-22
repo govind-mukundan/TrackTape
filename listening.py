@@ -20,10 +20,12 @@ def load():
     return dict(listen=False, gap=1.2, threshold=-48, mode=0)
 
 
-def save(listen, gap, threshold, mode, output=None, first_number=None, title_first=False, mp3_dir=None, speaker=None, speaker_label=None):
+def save(listen, gap, threshold, mode, output=None, first_number=None, title_first=False, mp3_dir=None, speaker=None, speaker_label=None, firefox_mode=None):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix('.tmp')
     values = dict(listen=listen, gap=gap, threshold=threshold, mode=mode)
+    if firefox_mode in ('existing','dedicated'):
+        values['firefox_mode'] = firefox_mode
     if speaker:
         values.update(speaker=speaker, speaker_label=speaker_label)
     if mp3_dir:
