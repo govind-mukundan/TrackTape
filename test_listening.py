@@ -28,7 +28,7 @@ class Monitoring(unittest.TestCase):
     def test_preferences(self):
         with tempfile.TemporaryDirectory() as d, patch.object(listening,'CONFIG',Path(d)/'settings.json'):
             listening.save(True,1.2,-48,0)
-            self.assertEqual(listening.preference(listening.load())[0],listening.ECHO)
+            self.assertEqual(listening.preference(listening.load()),(None,'Off'))
             listening.save(True,1.2,-48,0,speaker='usb',speaker_label='DAC')
             self.assertEqual(listening.preference(listening.load()),('usb','DAC'))
             listening.save(False,1.2,-48,0)

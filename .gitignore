@@ -3,3 +3,10 @@ __pycache__/
 *.pcm
 *.wav
 *.mp3
+
+.env
+settings.json
+qt.json
+songs.jsonl
+qt-exports.json
+*.log

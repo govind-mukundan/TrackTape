@@ -1,6 +1,12 @@
-# TrackTape
+# TrackTape GTK
 
-Run `./TrackTape` in this directory on Ubuntu with PipeWire, GTK 4, Python GI and NumPy. This PC already has these dependencies.
+This branch preserves the GTK 4 interface. The [main branch](https://github.com/govind-mukundan/TrackTape/tree/main) contains the PySide6 version.
+
+Use TrackTape only for material you own or have permission to record. Do not bypass DRM, evade access controls or violate service terms. The [MIT license](LICENSE) covers the software. It grants no rights to media or artwork.
+
+## Getting started
+
+Run `./TrackTape` in this directory on Ubuntu with PipeWire, GTK 4, Python GI and NumPy.
 
 1. Connect your speakers and select them in Ubuntu Sound settings. In TrackTape press Refresh and select that same output. Dummy Output is virtual.
 2. Start recording before playback. Check that the meter moves. All apps on the selected output are captured, including alerts. Stop and start a new session if you switch devices.
