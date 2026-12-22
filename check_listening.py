@@ -23,7 +23,11 @@ with tempfile.TemporaryDirectory() as d:
             thread.start()
             try:
                 for enabled in [True,False,True,False]:
-                    print(m.update(enabled))
+                    if enabled:
+                        target = next(v for k,v in virtual.sinks().items() if listening.device_key(k)==listening.ECHO)
+                        print(m.update(serial,target,'Echo Dot'))
+                    else:
+                        m.stop()
                     time.sleep(.6)
                     links=subprocess.check_output(['pw-link','-l'],text=True)
                     print([line for line in links.splitlines() if 'TrackTapeListen' in line or 'pw-record' in line])

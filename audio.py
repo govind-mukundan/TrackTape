@@ -14,14 +14,18 @@ WINDOW = RATE // 50
 BLOCK = WINDOW * FRAME
 
 
-def outputs():
+def output_devices():
     nodes = json.loads(subprocess.check_output(['pw-dump']))
     sinks = {}
     for node in nodes:
         p = (node.get('info') or {}).get('props', {})
         if p.get('media.class') == 'Audio/Sink':
-            sinks[str(p['object.serial'])] = p.get('node.description') or p['node.name']
+            sinks[str(p['object.serial'])] = (p['node.name'], p.get('node.description') or p['node.name'])
     return sinks
+
+
+def outputs():
+    return {serial: label for serial, (_, label) in output_devices().items()}
 
 
 def capture(serial, errors):

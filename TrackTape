@@ -35,7 +35,7 @@ class Recorder(Gtk.ApplicationWindow):
             line.append(b)
             return b
 
-        box.append(Gtk.Label(label='Speaker output', xalign=0, css_classes=['heading']))
+        box.append(Gtk.Label(label='Recording output', xalign=0, css_classes=['heading']))
         line = row()
         self.sink = Gtk.DropDown(hexpand=True)
         line.append(self.sink)
@@ -48,8 +48,13 @@ class Recorder(Gtk.ApplicationWindow):
         self.monitor = listening.Monitor()
         prefs = listening.load()
         line = row()
-        line.append(Gtk.Label(label='Listen through Echo Dot',hexpand=True,xalign=0))
-        self.listen = Gtk.Switch(active=prefs['listen'],valign=Gtk.Align.CENTER)
+        line.append(Gtk.Label(label='Listening output',hexpand=True,xalign=0))
+        self.speaker, self.speaker_label = listening.preference(prefs)
+        self.monitor_ready = False
+        self.choices = {}
+        self.updating_devices = False
+        self.listen = Gtk.DropDown()
+        self.listen.set_size_request(190,-1)
         line.append(self.listen)
         self.listen_status = Gtk.Label(xalign=0,css_classes=['dim-label'])
         box.append(self.listen_status)
@@ -118,7 +123,8 @@ class Recorder(Gtk.ApplicationWindow):
         self.connect('close-request',self.closing)
         self.scan()
         self.save_error = ''
-        self.listen.connect('notify::active',self.preferences_changed)
+        self.listen.connect('notify::selected',self.select_listener)
+        self.sink.connect('notify::selected',self.recording_changed)
         self.gap.connect('value-changed',self.preferences_changed)
         self.limit.connect('value-changed',self.preferences_changed)
         self.first.connect('value-changed',self.preferences_changed)
@@ -169,16 +175,55 @@ class Recorder(Gtk.ApplicationWindow):
     def preferences_changed(self,*_):
         self.preview_name()
         try:
-            listening.save(self.listen.get_active(),self.gap.get_value(),
-                           self.limit.get_value(),self.detect.get_selected(),self.output_format(),mp3_dir=self.mp3_dir,**self.naming_options())
+            listening.save(bool(self.speaker),self.gap.get_value(),
+                           self.limit.get_value(),self.detect.get_selected(),self.output_format(),mp3_dir=self.mp3_dir,
+                           speaker=self.speaker,speaker_label=self.speaker_label,**self.naming_options())
             self.save_error = ''
         except OSError:
             self.save_error = ' • Settings could not be saved'
         self.update_listening()
 
+    def select_listener(self,*_):
+        index = self.listen.get_selected()
+        if self.updating_devices or index >= len(self.choices):
+            return
+        self.monitor_ready = True
+        self.speaker = list(self.choices)[index]
+        self.speaker_label = self.choices[self.speaker]
+        self.preferences_changed()
+
+    def recording_changed(self,*_):
+        if not self.updating_devices:
+            self.monitor_ready = True
+            self.update_listening()
+
     def update_listening(self):
         try:
-            msg = self.monitor.update(self.listen.get_active())
+            devices = audio.output_devices()
+            targets = {listening.device_key(name):(serial,label)
+                       for serial,(name,label) in devices.items()}
+            choices = {None:'Off'}
+            choices.update({key:label for key,(_,label) in sorted(targets.items())})
+            if self.speaker and self.speaker not in targets:
+                choices[self.speaker] = self.speaker_label+' (offline)'
+            if choices != self.choices:
+                self.updating_devices = True
+                try:
+                    self.choices = choices
+                    self.listen.set_model(Gtk.StringList.new(list(choices.values())))
+                    self.listen.set_selected(list(choices).index(self.speaker))
+                finally:
+                    self.updating_devices = False
+            if self.speaker is None:
+                self.monitor.stop()
+                msg = 'Listening off'
+            elif not self.monitor_ready:
+                msg = 'Ready when you select a recording output or start recording'
+            else:
+                idx = self.sink.get_selected()
+                source = self.ids[idx] if idx < len(self.ids) else None
+                target,label = targets.get(self.speaker,(None,self.speaker_label))
+                msg = self.monitor.update(source if source in devices else None,target,label)
         except Exception:
             msg = 'Cannot connect to audio service • retrying'
         self.listen_status.set_text(msg+self.save_error)
@@ -187,8 +232,7 @@ class Recorder(Gtk.ApplicationWindow):
     def route_firefox(self,*_):
         try:
             serial = self.outputs.start()
-            self.scan()
-            self.sink.set_selected(self.ids.index(serial))
+            self.scan(select=serial)
             if self.follow_firefox() and not self.firefox_timer:
                 self.firefox_timer = GLib.timeout_add_seconds(1,self.follow_firefox)
         except Exception as e:
@@ -212,14 +256,13 @@ class Recorder(Gtk.ApplicationWindow):
             return
         try:
             serial = self.outputs.start()
-            self.scan()
-            self.sink.set_selected(self.ids.index(serial))
+            self.scan(select=serial)
             virtual.browser(self.profile)
             self.status.set_text('Play music in the separate Chrome window. Keep Ubuntu’s default output unchanged.')
         except Exception as e:
             self.status.set_text(str(e))
 
-    def scan(self,*_):
+    def scan(self,*_,select=None):
         previous = self.ids[self.sink.get_selected()] if hasattr(self,'ids') and self.sink.get_selected()<len(self.ids) else None
         try:
             devices = audio.outputs()
@@ -227,10 +270,20 @@ class Recorder(Gtk.ApplicationWindow):
         except Exception as e:
             devices = {}
             self.status.set_text(str(e))
+        self.updating_devices = True
         self.ids = list(devices)
         self.sink.set_model(Gtk.StringList.new(list(devices.values())))
-        if previous in self.ids:
+        if select in self.ids:
+            self.monitor_ready = True
+            self.sink.set_selected(self.ids.index(select))
+        elif previous in self.ids:
             self.sink.set_selected(self.ids.index(previous))
+        else:
+            self.monitor_ready = False
+            self.monitor.stop()
+        self.updating_devices = False
+        if hasattr(self,'save_error'):
+            self.update_listening()
         self.mode('idle')
 
     def mode(self,state):
@@ -269,6 +322,8 @@ class Recorder(Gtk.ApplicationWindow):
             args=(folder,self.stop_watch,lambda: self.count//audio.BLOCK,profile))
         self.watcher.start()
         self.mode('live')
+        self.monitor_ready = True
+        self.update_listening()
         self.status.set_text('Recording all sounds on this output. Watch the meter during playback.')
         self.timer = GLib.timeout_add(100,self.tick)
         threading.Thread(target=self.read_audio).start()

@@ -33,11 +33,11 @@ Play a few seconds to check the meter after pressing Start recording. Close the 
 
 Click **Route Firefox to TrackTape** and start playback in Firefox. This selects the virtual speaker and follows all Firefox playback streams until TrackTape closes. Leave other Firefox tabs silent. New playback streams can take about a second to move, so start playback briefly and verify routing before recording. Pause playback before quitting. Use a fresh TrackTape session when switching between Chrome and Firefox.
 
-## Listen through Echo Dot
+## Recording and listening outputs
 
-Click **Route Firefox to TrackTape** each session. Keep TrackTape Virtual Output selected for recording. Switch **Listen through Echo Dot** on or off before or during capture. The switch sends a copy of the virtual output to Echo Dot-6BU and leaves other apps and the recording alone. Audio playing directly to the Echo bypasses the switch.
+**Recording output** is the device whose audio TrackTape captures. Use **Route Firefox to TrackTape** to record Firefox separately. Choose a speaker or headphones under **Listening output** to hear a copy. You can change this choice during recording. **Off** stops only the copy. If you record a physical speaker directly, that speaker still plays. Selecting the same device twice adds no extra playback.
 
-Listening starts off on first use. TrackTape remembers the switch, quiet gap, threshold and detection mode in ~/.config/tracktape/settings.json. If listening is enabled, TrackTape waits for both the virtual speaker and the paired Echo Dot and retries after disconnection. Closing TrackTape stops monitoring. Pause Firefox first to prevent playback moving to the default speaker.
+TrackTape remembers your listening choice and waits for disconnected speakers to return. It refreshes listening devices every two seconds. On launch, select a source, route a browser or start recording to activate the remembered choice. Closing TrackTape stops monitoring. Pause Firefox first to prevent playback moving to the default speaker.
 
 ### Late player updates
 
