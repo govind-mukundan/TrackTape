@@ -11,9 +11,9 @@ def fields(meta):
         a.strip() for a in artists if isinstance(a, str) and a.strip())
 
 
-def save(folder, tick, title, artist):
+def save(folder, tick, title, artist, album=''):
     with (folder/'songs.jsonl').open('a', encoding='utf8') as f:
-        print(json.dumps(dict(tick=tick, title=title, artist=artist), ensure_ascii=False), file=f)
+        print(json.dumps(dict(tick=tick, title=title, artist=artist, album=album), ensure_ascii=False), file=f)
 
 
 def clean(text, budget):
@@ -29,7 +29,7 @@ def tracks(folder, spans):
             try:
                 item = json.loads(line)
                 if type(item['tick']) is int and isinstance(item['title'],str) and isinstance(item['artist'],str):
-                    events[item['tick']] = item['title'], item['artist']
+                    events[item['tick']] = item['title'], item['artist'], item.get('album','')
             except (ValueError, KeyError, TypeError):
                 continue
     previous_end = 0
@@ -38,13 +38,14 @@ def tracks(folder, spans):
         # Never carry a stale title across a silence-only split.
         ticks = [t for t in events if previous_end <= t < end and t <= start+60]
         previous_end = end
-        title, artist = events[max(ticks)] if ticks else ('','')
+        tick = max(ticks,default=None)
+        title, artist, album = events.get(tick, ('','',''))
         t, a = clean(title,140), clean(artist,80)
         label = f'{a} - {t}' if a else t
         stem = f'{index:03} - {label}' if t else f'Track {index:03}'
-        yield stem, title, artist
+        yield stem, title, artist, album if isinstance(album,str) else '', tick
 
 
 def filenames(folder, spans):
-    for stem, _, _ in tracks(folder, spans):
+    for stem, *_ in tracks(folder, spans):
         yield stem+'.wav'

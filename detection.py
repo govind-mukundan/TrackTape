@@ -1,4 +1,6 @@
 import naming
+import artwork
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 # Half-second fingerprints: average normalized spectral energy plus pitch classes.
@@ -40,6 +42,11 @@ def changes(features, sensitivity):
 
 
 def watch(folder, stop, position, profile=None):
+    with ThreadPoolExecutor(max_workers=1) as covers:
+        _watch(folder, stop, position, profile, covers)
+
+
+def _watch(folder, stop, position, profile, covers):
     from gi.repository import Gio, GLib
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION,None)
@@ -49,7 +56,7 @@ def watch(folder, stop, position, profile=None):
         return bus.call_sync(name,path,interface,method,args,None,
                              Gio.DBusCallFlags.NO_AUTO_START,500,None).unpack()[0]
     player = previous = pending = None
-    saved = None
+    saved = last_art = None
     while not stop.is_set():
         try:
             if not player:
@@ -93,7 +100,12 @@ def watch(folder, stop, position, profile=None):
                 else:
                     pending = (key,position())
                 if pending is None:
-                    song = (onset, *naming.fields(meta))
+                    album = meta.get('xesam:album') or ''
+                    song = (onset, *naming.fields(meta), album)
+                    art = (onset, meta.get('mpris:artUrl'))
+                    if art[1] and art != last_art:
+                        covers.submit(artwork.cache, folder, *art)
+                        last_art = art
                     if song != saved:
                         try:
                             naming.save(folder, *song)

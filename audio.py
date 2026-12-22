@@ -1,4 +1,5 @@
 import mp3
+import artwork
 import naming
 import detection
 import json
@@ -97,11 +98,12 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
             dest = folder/f'Tracks {i}'
         dest.mkdir()
         for index, (track, (a,b)) in enumerate(zip(naming.tracks(folder, spans), spans),1):
-            stem, title, artist = track
+            stem, title, artist, album, tick = track
             src.seek(a*BLOCK)
             chunks = read_blocks(src, (b-a)*BLOCK)
             if output == 'mp3':
-                mp3.encode(dest/(stem+'.mp3'),chunks,RATE,title,artist,index)
+                mp3.encode(dest/(stem+'.mp3'),chunks,RATE,title,artist,index,
+                           album,artwork.read(folder,tick))
             else:
                 with wave.open(str(dest/(stem+'.wav')), 'wb') as out:
                     out.setparams((2,2,RATE,0,'NONE',''))

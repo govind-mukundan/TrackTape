@@ -2,17 +2,20 @@
 import ctypes as c
 
 
-def tags(title, artist, number):
+def tags(title, artist, number, album='', cover=b''):
     frames = bytearray()
-    for key, value in [(b'TIT2',title),(b'TPE1',artist),(b'TRCK',str(number))]:
+    for key, value in [(b'TIT2',title),(b'TPE1',artist),(b'TALB',album),(b'TRCK',str(number))]:
         if value:
             data = b'\x01' + value.replace('\0','').encode('utf-16')
             frames.extend(key + len(data).to_bytes(4,'big') + b'\0\0' + data)
+    if cover:
+        data = b'\x00image/jpeg\x00\x03\x00' + cover
+        frames.extend(b'APIC' + len(data).to_bytes(4,'big') + b'\0\0' + data)
     size = bytes((len(frames)>>i)&127 for i in (21,14,7,0))
     return b'ID3\x03\0\0' + size + frames
 
 
-def encode(path, chunks, rate, title, artist, number):
+def encode(path, chunks, rate, title, artist, number, album='', cover=b''):
     lib = c.CDLL('libmp3lame.so.0')
     lib.lame_init.restype = c.c_void_p
     ctx = c.c_void_p(lib.lame_init())
@@ -35,7 +38,7 @@ def encode(path, chunks, rate, title, artist, number):
         call(lib.lame_init_params)
         buf = c.create_string_buffer(65536)
         with temp.open('wb') as out:
-            out.write(tags(title,artist,number))
+            out.write(tags(title,artist,number,album,cover))
             start = out.tell()
             for block in chunks:
                 for i in range(0,len(block),65536):

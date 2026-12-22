@@ -46,3 +46,9 @@ When a qualifying quiet gap already separates two songs, TrackTape ignores a pla
 ## Automatic filenames
 
 New recordings use the media information shared by the player during capture. Files are named `001 - Artist - Title.mp3`, `001 - Title.mp3` or `Track 001.mp3` according to availability. Sites may report a page title or channel name. TrackTape saves this information locally even with song detection off. Split again uses the saved information. Earlier timestamp-only sessions retain numbered filenames.
+
+## Album and cover tags
+
+For new recordings, TrackTape saves the player’s album name in songs.jsonl and caches available artwork under covers/ for repeat exports. MP3s include the album (TALB) and front cover (APIC) when available. The player may supply a thumbnail instead of the album cover.
+
+Artwork requires Pillow. Local file and inline image URLs are supported. TrackTape skips remote URLs, unreadable images and inputs over 8 MB or 16 megapixels. Each JPEG is at most 600 pixels on its longest side and 100,000 bytes. Missing art does not stop export. Older sessions without these fields still work.
