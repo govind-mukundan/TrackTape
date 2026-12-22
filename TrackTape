@@ -76,6 +76,11 @@ class Recorder(Gtk.ApplicationWindow):
             'Player changes only', 'Off • gaps and manual marks only'])
         self.detect.set_selected(prefs['mode'])
         box.append(self.detect)
+        line = row()
+        line.append(Gtk.Label(label='Export format',xalign=0,hexpand=True))
+        self.format_menu = Gtk.DropDown.new_from_strings(['MP3 • 320 kbps','WAV • lossless'])
+        self.format_menu.set_selected(int(prefs.get('output')=='wav'))
+        line.append(self.format_menu)
         self.status = Gtk.Label(wrap=True,max_width_chars=48,xalign=0)
         box.append(self.status)
         line = row()
@@ -91,14 +96,18 @@ class Recorder(Gtk.ApplicationWindow):
         self.listen.connect('notify::active',self.preferences_changed)
         self.gap.connect('value-changed',self.preferences_changed)
         self.limit.connect('value-changed',self.preferences_changed)
+        self.format_menu.connect('notify::selected',self.preferences_changed)
         self.detect.connect('notify::selected',self.preferences_changed)
         self.update_listening()
         self.listen_timer = GLib.timeout_add_seconds(2,self.update_listening)
 
+    def output_format(self):
+        return ('mp3','wav')[self.format_menu.get_selected()]
+
     def preferences_changed(self,*_):
         try:
             listening.save(self.listen.get_active(),self.gap.get_value(),
-                           self.limit.get_value(),self.detect.get_selected())
+                           self.limit.get_value(),self.detect.get_selected(),self.output_format())
             self.save_error = ''
         except OSError:
             self.save_error = ' • Settings could not be saved'
@@ -164,7 +173,7 @@ class Recorder(Gtk.ApplicationWindow):
     def mode(self,state):
         self.busy = state != 'idle'
         live = state == 'live'
-        for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect):
+        for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect,self.format_menu):
             w.set_sensitive(not self.busy)
         self.record.set_sensitive(live or (not self.busy and bool(self.ids)))
         self.record.set_label('Stop and split' if live else 'Start recording')
@@ -247,11 +256,11 @@ class Recorder(Gtk.ApplicationWindow):
     def export(self,*_):
         self.mode('saving')
         self.status.set_text('Splitting recording…')
-        settings = self.limit.get_value(),self.gap.get_value(),self.detect.get_selected()
+        settings = self.limit.get_value(),self.gap.get_value(),self.detect.get_selected(),self.output_format()
         def work():
             try:
                 dest,n = audio.split(self.folder,*settings)
-                msg = f'Saved {n} WAV file(s) in {dest.name}.'
+                msg = f'Saved {n} {settings[-1].upper()} file(s) in {dest.name}.'
             except Exception as e:
                 msg = str(e)
             GLib.idle_add(self.done,msg)

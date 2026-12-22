@@ -1,3 +1,4 @@
+import mp3
 import naming
 import detection
 import json
@@ -63,7 +64,7 @@ def player_cuts(db, threshold, gap, manual, reported):
         yield m
 
 
-def split(folder, threshold=-48, gap=1.2, mode=0):
+def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
     raw = folder/'session.pcm'
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
@@ -95,12 +96,21 @@ def split(folder, threshold=-48, gap=1.2, mode=0):
             i += 1
             dest = folder/f'Tracks {i}'
         dest.mkdir()
-        for name, (a,b) in zip(naming.filenames(folder, spans), spans):
+        for index, (track, (a,b)) in enumerate(zip(naming.tracks(folder, spans), spans),1):
+            stem, title, artist = track
             src.seek(a*BLOCK)
-            remaining = (b-a)*BLOCK
-            with wave.open(str(dest/name), 'wb') as out:
-                out.setparams((2,2,RATE,0,'NONE',''))
-                while remaining and (buf := src.read(min(remaining, BLOCK*500))):
-                    out.writeframesraw(buf)
-                    remaining -= len(buf)
+            chunks = read_blocks(src, (b-a)*BLOCK)
+            if output == 'mp3':
+                mp3.encode(dest/(stem+'.mp3'),chunks,RATE,title,artist,index)
+            else:
+                with wave.open(str(dest/(stem+'.wav')), 'wb') as out:
+                    out.setparams((2,2,RATE,0,'NONE',''))
+                    for buf in chunks:
+                        out.writeframesraw(buf)
     return dest, len(spans)
+
+
+def read_blocks(src, remaining):
+    while remaining and (buf := src.read(min(remaining, BLOCK*500))):
+        yield buf
+        remaining -= len(buf)

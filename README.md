@@ -5,11 +5,11 @@ Run `./TrackTape` in this directory on Ubuntu with PipeWire, GTK 4, Python GI an
 1. Connect your speakers and select them in Ubuntu Sound settings. In TrackTape press Refresh and select that same output. Dummy Output is virtual.
 2. Start recording before playback. Check that the meter moves. All apps on the selected output are captured, including alerts. Stop and start a new session if you switch devices.
 3. Leave Song detection on Automatic for gapless or crossfaded playlists. Use Mark next track for known transitions if needed.
-4. Click Stop and split, then Open session. Tracks contains numbered stereo WAVs. Split again creates another folder with revised settings. After restarting the app these controls use the latest session.
+4. Click Stop and split, then Open session. Tracks contains numbered stereo MP3s by default. The Export format menu remembers your choice of 320 kbps MP3 (requires libmp3lame.so.0) or WAV. MP3 files include available title, artist and track number tags. Split again creates another folder with revised settings. After restarting the app these controls use the latest session.
 
 By default 1.2 seconds below −48 dBFS separates songs. If quiet passages are split, increase the gap or lower the threshold to −60. For missed gaps try 0.6 seconds or −40. Leading and trailing quiet audio is trimmed with up to 0.2 seconds of padding. Brief sounds can produce extra tracks.
 
-Sessions live in ~/Music/TrackTape. Allow about 1.4 GB per hour for the original and one export combined. Keep session.pcm for reprocessing (signed 16-bit little-endian stereo, 48 kHz). marks.txt stores positions in 20 ms units. Only record audio you have permission to copy.
+Sessions live in ~/Music/TrackTape. Allow about 835 MB per hour with MP3 or 1.4 GB per hour with WAV for the original and one export combined. Keep session.pcm for reprocessing (signed 16-bit little-endian stereo, 48 kHz). marks.txt stores positions in 20 ms units. Only record audio you have permission to copy.
 
 Run `python3 -m unittest` for offline tests. The optional `python3 check.py` plays and records test tones on Dummy Output only and discards its temporary files.
 
@@ -45,4 +45,4 @@ When a qualifying quiet gap already separates two songs, TrackTape ignores a pla
 
 ## Automatic filenames
 
-New recordings use the media information shared by the player during capture. Files are named `001 - Artist - Title.wav`, `001 - Title.wav` or `Track 001.wav` according to availability. Sites may report a page title or channel name. TrackTape saves this information locally even with song detection off. Split again uses the saved information. Earlier timestamp-only sessions retain numbered filenames.
+New recordings use the media information shared by the player during capture. Files are named `001 - Artist - Title.mp3`, `001 - Title.mp3` or `Track 001.mp3` according to availability. Sites may report a page title or channel name. TrackTape saves this information locally even with song detection off. Split again uses the saved information. Earlier timestamp-only sessions retain numbered filenames.

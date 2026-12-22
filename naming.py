@@ -21,15 +21,15 @@ def clean(text, budget):
     return ' '.join(text.split()).encode('utf8')[:budget].decode('utf8','ignore').strip(' .')
 
 
-def filenames(folder, spans):
+def tracks(folder, spans):
     events = {}
     path = folder/'songs.jsonl'
     if path.exists():
         for line in path.read_text(encoding='utf8', errors='replace').splitlines():
             try:
                 item = json.loads(line)
-                if type(item['tick']) is int:
-                    events[item['tick']] = clean(item['title'],140), clean(item['artist'],80)
+                if type(item['tick']) is int and isinstance(item['title'],str) and isinstance(item['artist'],str):
+                    events[item['tick']] = item['title'], item['artist']
             except (ValueError, KeyError, TypeError):
                 continue
     previous_end = 0
@@ -39,8 +39,12 @@ def filenames(folder, spans):
         ticks = [t for t in events if previous_end <= t < end and t <= start+60]
         previous_end = end
         title, artist = events[max(ticks)] if ticks else ('','')
-        if title:
-            label = f'{artist} - {title}' if artist else title
-            yield f'{index:03} - {label}.wav'
-        else:
-            yield f'Track {index:03}.wav'
+        t, a = clean(title,140), clean(artist,80)
+        label = f'{a} - {t}' if a else t
+        stem = f'{index:03} - {label}' if t else f'Track {index:03}'
+        yield stem, title, artist
+
+
+def filenames(folder, spans):
+    for stem, _, _ in tracks(folder, spans):
+        yield stem+'.wav'

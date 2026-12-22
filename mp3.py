@@ -1,0 +1,57 @@
+"""Stream stereo signed 16-bit PCM through the system LAME library."""
+import ctypes as c
+
+
+def tags(title, artist, number):
+    frames = bytearray()
+    for key, value in [(b'TIT2',title),(b'TPE1',artist),(b'TRCK',str(number))]:
+        if value:
+            data = b'\x01' + value.replace('\0','').encode('utf-16')
+            frames.extend(key + len(data).to_bytes(4,'big') + b'\0\0' + data)
+    size = bytes((len(frames)>>i)&127 for i in (21,14,7,0))
+    return b'ID3\x03\0\0' + size + frames
+
+
+def encode(path, chunks, rate, title, artist, number):
+    lib = c.CDLL('libmp3lame.so.0')
+    lib.lame_init.restype = c.c_void_p
+    ctx = c.c_void_p(lib.lame_init())
+    if not ctx:
+        raise RuntimeError('Could not initialize LAME')
+
+    def call(fn, *args):
+        result = fn(ctx,*args)
+        if result < 0:
+            raise RuntimeError(f'{fn.__name__} failed ({result})')
+        return result
+
+    temp = path.with_suffix('.part')
+    try:
+        call(lib.lame_set_num_channels,2)
+        call(lib.lame_set_in_samplerate,rate)
+        call(lib.lame_set_out_samplerate,rate)
+        call(lib.lame_set_VBR,0)
+        call(lib.lame_set_brate,320)
+        call(lib.lame_init_params)
+        buf = c.create_string_buffer(65536)
+        with temp.open('wb') as out:
+            out.write(tags(title,artist,number))
+            start = out.tell()
+            for block in chunks:
+                for i in range(0,len(block),65536):
+                    pcm = block[i:i+65536]
+                    count = call(lib.lame_encode_buffer_interleaved,pcm,len(pcm)//4,buf,len(buf))
+                    out.write(buf.raw[:count])
+            count = call(lib.lame_encode_flush,buf,len(buf))
+            out.write(buf.raw[:count])
+            # Replace the reserved Info frame with duration and gapless padding.
+            lib.lame_get_lametag_frame.restype = c.c_size_t
+            count = call(lib.lame_get_lametag_frame,buf,c.c_size_t(len(buf)))
+            if not 0 < count <= len(buf):
+                raise RuntimeError('Missing LAME Info frame')
+            out.seek(start)
+            out.write(buf.raw[:count])
+        temp.replace(path)
+    finally:
+        lib.lame_close(ctx)
+        temp.unlink(missing_ok=True)
