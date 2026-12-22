@@ -5,7 +5,7 @@ import subprocess
 import re
 
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home()/'.config')/'tracktape'/'settings.json'
-ECHO = 'bluez_output.00_00_00_00_00_00'
+TEST_SPEAKER = os.environ.get('TRACKTAPE_TEST_SPEAKER')
 
 
 def load():
@@ -46,9 +46,9 @@ def device_key(name):
 
 
 def preference(prefs):
-    if not prefs['listen']:
+    if not prefs['listen'] or not prefs.get('speaker'):
         return None, 'Off'
-    return prefs.get('speaker') or ECHO, prefs.get('speaker_label') or 'Echo Dot-6BU'
+    return prefs['speaker'], prefs.get('speaker_label') or prefs['speaker']
 
 
 class Monitor:

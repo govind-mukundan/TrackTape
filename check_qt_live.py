@@ -131,7 +131,7 @@ def main():
                 return
             wait_for(lambda:w.warning.isVisible(),8)
             print('Silence warning OK')
-            speaker = w.listener.findData(listening.ECHO)
+            speaker = w.listener.findData(listening.TEST_SPEAKER) if listening.TEST_SPEAKER else -1
             if speaker>=0:
                 w.listener.setCurrentIndex(speaker)
                 w.pick_speaker()

@@ -6,6 +6,9 @@ import listening
 import virtual
 import audio
 
+if not listening.TEST_SPEAKER:
+    raise SystemExit('Set TRACKTAPE_TEST_SPEAKER to the listening device key first.')
+
 with tempfile.TemporaryDirectory() as d:
     listening.CONFIG = Path(d)/'settings.json'
     listening.save(True, 2.4, -56, 1)
@@ -24,8 +27,8 @@ with tempfile.TemporaryDirectory() as d:
             try:
                 for enabled in [True,False,True,False]:
                     if enabled:
-                        target = next(v for k,v in virtual.sinks().items() if listening.device_key(k)==listening.ECHO)
-                        print(m.update(serial,target,'Echo Dot'))
+                        target = next(v for k,v in virtual.sinks().items() if listening.device_key(k)==listening.TEST_SPEAKER)
+                        print(m.update(serial,target,listening.TEST_SPEAKER))
                     else:
                         m.stop()
                     time.sleep(.6)
