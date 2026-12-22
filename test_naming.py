@@ -69,3 +69,20 @@ class Naming(unittest.TestCase):
             self.assertTrue((dest/'1000 - Band - Next.wav').exists())
             self.assertEqual(naming.filename_stem(27,'Solo','',True),'027 - Solo')
             self.assertEqual(naming.filename_stem(28,'','',True),'Track 028')
+
+    def test_external_folder(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            library = folder/'My Music'
+            library.mkdir()
+            (folder/'session.pcm').write_bytes(b'\x00\x20'*audio.BLOCK*50)
+            original = library/'Track 001.mp3'
+            original.write_bytes(b'keep')
+            dest,n = audio.split(folder,output='mp3',mp3_dir=str(library))
+            self.assertEqual((dest,n),(library,1))
+            self.assertEqual(original.read_bytes(),b'keep')
+            self.assertTrue((library/'Track 001 (2).mp3').read_bytes().startswith(b'ID3'))
+            self.assertFalse((folder/'Tracks').exists())
+            self.assertEqual(audio.split(folder,mp3_dir=library)[0],folder/'Tracks')
+            with self.assertRaises(ValueError):
+                audio.split(folder,output='mp3',mp3_dir=folder/'unmounted')

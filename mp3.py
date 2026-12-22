@@ -28,7 +28,7 @@ def encode(path, chunks, rate, title, artist, number, album='', cover=b''):
             raise RuntimeError(f'{fn.__name__} failed ({result})')
         return result
 
-    temp = path.with_suffix('.part')
+    created = None
     try:
         call(lib.lame_set_num_channels,2)
         call(lib.lame_set_in_samplerate,rate)
@@ -37,7 +37,17 @@ def encode(path, chunks, rate, title, artist, number, album='', cover=b''):
         call(lib.lame_set_brate,320)
         call(lib.lame_init_params)
         buf = c.create_string_buffer(65536)
-        with temp.open('wb') as out:
+        candidate = path
+        suffix = 1
+        while True:
+            try:
+                stream = candidate.open('xb')
+                created = candidate
+                break
+            except FileExistsError:
+                suffix += 1
+                candidate = path.with_name(f'{path.stem} ({suffix}).mp3')
+        with stream as out:
             out.write(tags(title,artist,number,album,cover))
             start = out.tell()
             for block in chunks:
@@ -54,7 +64,10 @@ def encode(path, chunks, rate, title, artist, number, album='', cover=b''):
                 raise RuntimeError('Missing LAME Info frame')
             out.seek(start)
             out.write(buf.raw[:count])
-        temp.replace(path)
+        return created
+    except BaseException:
+        if created is not None:
+            created.unlink(missing_ok=True)
+        raise
     finally:
         lib.lame_close(ctx)
-        temp.unlink(missing_ok=True)

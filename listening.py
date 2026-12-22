@@ -20,10 +20,12 @@ def load():
     return dict(listen=False, gap=1.2, threshold=-48, mode=0)
 
 
-def save(listen, gap, threshold, mode, output=None, first_number=None, title_first=False):
+def save(listen, gap, threshold, mode, output=None, first_number=None, title_first=False, mp3_dir=None):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix('.tmp')
     values = dict(listen=listen, gap=gap, threshold=threshold, mode=mode)
+    if mp3_dir:
+        values['mp3_dir'] = str(mp3_dir)
     if output:
         values['output'] = output
     if first_number is not None:

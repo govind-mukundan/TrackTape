@@ -62,3 +62,9 @@ MP3 and WAV exports skip tracks whose saved title is exactly Advertisement, igno
 Choose **Start at** (1–99999) and **Artist – Track name** or **Track name – Artist** under Export format. The example updates as you edit. For example, choose 27 and title first for `027 - Track name - Artist.mp3`. The same order applies to WAV. MP3 track tags follow the numbering. Skipped advertisements consume no numbers.
 
 TrackTape remembers the chosen starting number for each export. To continue a collection, set it to the next unused number. Split again applies these preferences to the latest session in a new folder. Existing files stay unchanged.
+
+## MP3 destination
+
+With MP3 selected, click **Choose folder…** before recording or using **Split again**. TrackTape remembers the folder and writes MP3s directly there. **Open** shows that folder. **Use session** restores the default of creating a fresh Tracks folder inside the session. Existing filenames receive a suffix such as ` (2)` on the new copy. The track number stays the same.
+
+Raw recordings, metadata and WAV exports stay in the session folder. If an external drive is offline, reconnect it or choose a different folder and use **Split again**. Changing the destination leaves previous exports in place.

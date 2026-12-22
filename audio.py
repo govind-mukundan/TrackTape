@@ -1,3 +1,4 @@
+from pathlib import Path
 import mp3
 import artwork
 import naming
@@ -65,7 +66,7 @@ def player_cuts(db, threshold, gap, manual, reported):
         yield m
 
 
-def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False):
+def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False, mp3_dir=None):
     raw = folder/'session.pcm'
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
@@ -94,12 +95,17 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, 
         exports = list(naming.tracks(folder, spans, first_number, title_first))
         if not exports:
             raise ValueError('All detected tracks were labelled Advertisement. No files exported.')
-        dest = folder/'Tracks'
-        i = 1
-        while dest.exists():
-            i += 1
-            dest = folder/f'Tracks {i}'
-        dest.mkdir()
+        if output == 'mp3' and mp3_dir:
+            dest = Path(mp3_dir)
+            if not dest.is_dir():
+                raise ValueError('MP3 folder unavailable. Choose another folder and use Split again.')
+        else:
+            dest = folder/'Tracks'
+            i = 1
+            while dest.exists():
+                i += 1
+                dest = folder/f'Tracks {i}'
+            dest.mkdir()
         for index, ((a,b), track) in enumerate(exports,first_number):
             stem, title, artist, album, tick = track
             src.seek(a*BLOCK)

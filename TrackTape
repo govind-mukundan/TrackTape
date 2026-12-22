@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 import gi
 gi.require_version('Gtk','4.0')
-from gi.repository import Gtk, GLib, Gio
+from gi.repository import Gtk, GLib, Gio, Pango
 import virtual
 import listening
 import audio
@@ -82,6 +82,16 @@ class Recorder(Gtk.ApplicationWindow):
         self.format_menu = Gtk.DropDown.new_from_strings(['MP3 • 320 kbps','WAV • lossless'])
         self.format_menu.set_selected(int(prefs.get('output')=='wav'))
         line.append(self.format_menu)
+        saved = prefs.get('mp3_dir')
+        self.mp3_dir = saved if isinstance(saved,str) and Path(saved).is_absolute() else None
+        self.destination = row()
+        self.path_label = Gtk.Label(xalign=0,hexpand=True,ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.destination.append(self.path_label)
+        self.choose = button(self.destination,'Choose folder…',self.choose_folder)
+        self.reset_dir = button(self.destination,'Use session',lambda *_: self.set_folder(None))
+        self.browse = button(self.destination,'Open',lambda *_: self.launch_folder(self.mp3_dir))
+        for control in (self.choose,self.reset_dir,self.browse):
+            control.set_hexpand(False)
         line = row()
         line.append(Gtk.Label(label='Start at'))
         self.first = Gtk.SpinButton.new_with_range(1,99999,1)
@@ -118,6 +128,28 @@ class Recorder(Gtk.ApplicationWindow):
         self.update_listening()
         self.listen_timer = GLib.timeout_add_seconds(2,self.update_listening)
 
+    def choose_folder(self,*_):
+        dialog = Gtk.FileDialog(title='Choose MP3 output folder')
+        if self.mp3_dir and Path(self.mp3_dir).is_dir():
+            dialog.set_initial_folder(Gio.File.new_for_path(self.mp3_dir))
+        dialog.select_folder(self,None,self.folder_selected)
+
+    def folder_selected(self,dialog,result):
+        try:
+            selected = dialog.select_folder_finish(result).get_path()
+        except GLib.Error as error:
+            if not error.matches(Gtk.DialogError.quark(),Gtk.DialogError.DISMISSED):
+                self.status.set_text(error.message)
+            return
+        if selected:
+            self.set_folder(selected)
+        else:
+            self.status.set_text('Choose a local or mounted folder.')
+
+    def set_folder(self,path):
+        self.mp3_dir = path
+        self.preferences_changed()
+
     def output_format(self):
         return ('mp3','wav')[self.format_menu.get_selected()]
 
@@ -125,6 +157,11 @@ class Recorder(Gtk.ApplicationWindow):
         return dict(first_number=self.first.get_value_as_int(),title_first=self.order.get_selected()==1)
 
     def preview_name(self):
+        self.destination.set_visible(self.output_format()=='mp3')
+        self.path_label.set_text(self.mp3_dir or 'MP3s in session folder')
+        self.path_label.set_tooltip_text(self.mp3_dir)
+        self.reset_dir.set_visible(bool(self.mp3_dir))
+        self.browse.set_visible(bool(self.mp3_dir))
         opts = self.naming_options()
         stem = naming.filename_stem(opts['first_number'],'Track name','Artist',opts['title_first'])
         self.preview.set_text(f'Example   {stem}.{self.output_format()}')
@@ -133,7 +170,7 @@ class Recorder(Gtk.ApplicationWindow):
         self.preview_name()
         try:
             listening.save(self.listen.get_active(),self.gap.get_value(),
-                           self.limit.get_value(),self.detect.get_selected(),self.output_format(),**self.naming_options())
+                           self.limit.get_value(),self.detect.get_selected(),self.output_format(),mp3_dir=self.mp3_dir,**self.naming_options())
             self.save_error = ''
         except OSError:
             self.save_error = ' • Settings could not be saved'
@@ -199,7 +236,7 @@ class Recorder(Gtk.ApplicationWindow):
     def mode(self,state):
         self.busy = state != 'idle'
         live = state == 'live'
-        for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect,self.format_menu,self.first,self.order):
+        for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect,self.format_menu,self.first,self.order,self.destination):
             w.set_sensitive(not self.busy)
         self.record.set_sensitive(live or (not self.busy and bool(self.ids)))
         self.record.set_label('Stop and split' if live else 'Start recording')
@@ -283,11 +320,11 @@ class Recorder(Gtk.ApplicationWindow):
         self.mode('saving')
         self.status.set_text('Splitting recording…')
         settings = self.limit.get_value(),self.gap.get_value(),self.detect.get_selected(),self.output_format()
-        options = self.naming_options()
+        options = dict(self.naming_options(),mp3_dir=self.mp3_dir)
         def work():
             try:
                 dest,n = audio.split(self.folder,*settings,**options)
-                msg = f'Saved {n} {settings[-1].upper()} file(s) in {dest.name}.'
+                msg = f'Saved {n} {settings[-1].upper()} file(s) in {dest}.'
             except Exception as e:
                 msg = str(e)
             GLib.idle_add(self.done,msg)
@@ -298,7 +335,10 @@ class Recorder(Gtk.ApplicationWindow):
         self.mode('idle')
 
     def show_folder(self,*_):
-        Gtk.FileLauncher.new(Gio.File.new_for_path(str(self.folder))).launch(self,None,None)
+        self.launch_folder(self.folder)
+
+    def launch_folder(self,path):
+        Gtk.FileLauncher.new(Gio.File.new_for_path(str(path))).launch(self,None,None)
 
     def closing(self,*_):
         if self.busy:
