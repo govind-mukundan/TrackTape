@@ -234,13 +234,15 @@ class Studio(QWidget):
 
     def build_export(self,p):
         layout = self.panel('Detection && export')
-        self.mode = combo(['Automatic','Automatic • sensitive','Player changes only','Gaps and manual marks'],p.get('mode',0))
+        self.mode = combo(['Hybrid','Automatic • sensitive','Player changes only','Gaps and manual marks','Legacy • automatic'],p.get('mode',0))
         self.gap = number(.4,30,p.get('gap',1.2),' s',True)
         self.threshold = number(-90,-10,p.get('threshold',-48),' dBFS')
         self.format = combo(['MP3 • 320 kbps','WAV • lossless'],int(p.get('output')=='wav'))
         self.first = number(1,99999,p.get('first_number',1))
         self.order = combo(['Artist – Track name','Track name – Artist'],int(p.get('title_first',False)))
-        row(layout,label('Song detection'),self.mode)
+        self.tolerance = number(0,15,p.get('tolerance',5),' s',True)
+        self.tolerance.setToolTip('Search either side of each player change for a quiet gap')
+        row(layout,label('Song detection'),self.mode,label('Tolerance ±'),self.tolerance)
         row(layout,label('Quiet gap'),self.gap,None,label('Threshold'),self.threshold)
         row(layout,label('Format'),self.format,label('Start at'),self.first)
         self.path = label('')
@@ -254,7 +256,7 @@ class Studio(QWidget):
         layout.addStretch()
         for box in (self.mode,self.format,self.order):
             box.currentIndexChanged.connect(self.changed)
-        for spin in (self.first,self.threshold,self.gap):
+        for spin in (self.first,self.threshold,self.gap,self.tolerance):
             spin.valueChanged.connect(self.changed)
 
     def build_history(self):
@@ -325,11 +327,12 @@ class Studio(QWidget):
         self.changed()
 
     def options(self):
-        return dict(threshold=self.threshold.value(),gap=self.gap.value(),mode=self.mode.currentIndex(),
+        return dict(threshold=self.threshold.value(),gap=self.gap.value(),mode=self.mode.currentIndex(),tolerance=self.tolerance.value(),
                     output='wav' if self.format.currentIndex() else 'mp3',first_number=self.first.value(),
                     title_first=bool(self.order.currentIndex()),mp3_dir=self.mp3_dir)
 
     def preview_name(self):
+        self.tolerance.setEnabled(self.mode.currentIndex()==audio.HYBRID)
         options = self.options()
         stem = naming.filename_stem(options['first_number'],'Track name','Artist',options['title_first'])
         self.preview.setText(f"Example   {stem}.{options['output']}")

@@ -42,8 +42,20 @@ Pause playback before quitting. The virtual speaker disappears when TrackTape cl
 
 - Export 320 kbps MP3 or stereo PCM WAV. MP3 tags include track number and available title, artist, album and cover art. Local or inline covers are resized to at most 600 pixels and 100 KB.
 - Choose artist first or title first. Tracks explicitly titled “Advertisement” are skipped. Remaining tracks receive consecutive numbers. Existing MP3 filenames get a suffix on the new copy.
-- Automatic detection combines quiet gaps with player changes from MPRIS. When the player supplies no changes, TrackTape estimates transitions from the audio. Sites vary in the metadata they expose. Crossfades may need manual markers and overlapping audio remains mixed.
+- Hybrid detection follows the player’s song changes and uses nearby quiet gaps to refine their timing. See below for fallbacks and limitations.
 - Sessions live in `~/Music/TrackTape`. The original 48 kHz, 16-bit stereo PCM recording takes about 691 MB per hour and is retained for reprocessing. A 320 kbps MP3 export adds about 144 MB per hour. Session metadata, including song titles, is stored locally.
+
+## Hybrid and Legacy detection
+
+**Hybrid** replaces the previous Automatic selection. With a complete title timeline, each player change starts a new interval. The splitter looks for a qualifying quiet gap within the tolerance (default ±5 seconds, adjustable from 0 to 15). It keeps the original timestamp when there is no matching gap, preserves internal pauses, and omits entire intervals titled “Advertisement”. A nearby manual mark takes precedence. Other manual marks split the interval without discarding its title.
+
+**Legacy • automatic** retains the previous independent silence and player cuts. Hybrid falls back to this method if titles are missing or inconsistent with the saved change timestamps. Without player changes or titles, the fallback estimates transitions from audio. A player that silently stops changing its title can cause unrelated songs to be grouped. Use manual marks or Legacy for those sessions. No method can undo a crossfade.
+
+To compare the proposed tracks without exporting, pass one or more session directories to the read-only comparison command. The CSV contains session-relative numbers, seconds, metadata and matching spans. Keep the report private if it contains listening history.
+
+```sh
+.venv/bin/python compare_splits.py --gap 1.5 --threshold -48 --tolerance 5 ~/Music/TrackTape/20*/ > comparison.csv
+```
 
 ## Tests
 

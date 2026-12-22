@@ -70,35 +70,101 @@ def player_cuts(db, threshold, gap, manual, reported):
         yield m
 
 
-def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False, mp3_dir=None, progress=None, exported_paths=None):
-    raw = folder/'session.pcm'
+HYBRID = 0
+LEGACY = 4
+
+
+def hybrid_regions(db, threshold, gap, manual, events, tolerance):
+    """Yield trimmed spans and original metadata keys in 20 ms units."""
+    active = np.flatnonzero(db >= threshold)
+    if not active.size:
+        return
+    breaks = np.flatnonzero(np.diff(active)-1 >= round(gap*50))
+    gaps = [(int(active[i])+1,int(active[i+1])) for i in breaks]
+    window = round(tolerance*50)
+    manual = sorted({m for m in manual if 0 < m < len(db)})
+    ticks = sorted(events)
+    # Associate each boundary with the incoming song, even when the
+    # original notification is outside the trimmed audio interval.
+    edges = {0:ticks[0]}
+    for i,t in enumerate(ticks[1:],1):
+        # A single gap or manual mark must not consume two player changes.
+        low = (ticks[i-1]+t)//2+1
+        high = (t+ticks[i+1])//2 if i+1<len(ticks) else len(db)-1
+        override = [m for m in manual if low<=m<=high and abs(t-m)<=150]
+        if override:
+            cut = min(override,key=lambda m:abs(m-t))
+        else:
+            candidates = []
+            for left,right in gaps:
+                # Preserve a marker already in the gap. Otherwise allow
+                # 200 ms of padding on both sides of the quiet boundary.
+                if left <= t <= right:
+                    candidates.append((0,t))
+                elif right < t and t-right <= window and low <= right-10:
+                    candidates.append((t-right,right-10))
+                elif t < left and left-t <= window and left+10 <= high:
+                    candidates.append((left-t,left+10))
+            cut = min(candidates,default=(0,t))[1]
+        edges[cut] = t
+
+    points = sorted(set(edges).union(manual,[len(db)]))
+    for left,right in zip(points,points[1:]):
+        if left in edges:
+            key = edges[left]
+        a,b = np.searchsorted(active,[left,right])
+        if a < b:
+            start = max(left,int(active[a])-10)
+            end = min(right,int(active[b-1])+11)
+            yield (start,end),key
+
+
+def analyze(folder, threshold=-48, gap=1.2, mode=HYBRID, first_number=1,
+            title_first=False, tolerance=5):
+    """Read-only export plan shared by Split again and the comparison tool."""
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
     player = folder/'player.txt'
     reported = list(map(int,player.read_text().split())) if player.exists() and mode != 3 else []
-    estimate = mode in (0,1) and not reported
+    events = naming.load_events(folder)
+    # A missing title or change record makes the timeline ambiguous.
+    reliable = (mode == HYBRID and bool(events) and all(t>=0 and v[0].strip() for t,v in events.items())
+                and set(reported) == set(events)-{min(events)})
+    estimate = mode in (HYBRID,1,LEGACY) and not reported and not reliable
     chunks, features = [], []
-    with raw.open('rb') as src:
+    with (folder/'session.pcm').open('rb') as src:
         while data := src.read(BLOCK*500):
             if estimate and len(data)>=96000:
                 features.append(detection.fingerprints(data))
             chunks.append(levels(data + bytes(-len(data)%BLOCK)))
-        if not chunks:
-            raise ValueError('No audio received. Check the selected output.')
-        db = np.concatenate(chunks)
+    if not chunks:
+        raise ValueError('No audio received. Check the selected output.')
+    db = np.concatenate(chunks)
+    aligned = cuts = None
+    if reliable:
+        aligned = dict(hybrid_regions(db,threshold,gap,marks,events,tolerance))
+        spans = list(aligned)
+    else:
         if reported:
             marks = marks + list(player_cuts(db, threshold, gap, marks, reported))
         spans = list(regions(db, threshold, gap, marks))
         if features:
-            guesses = detection.changes(np.concatenate(features), 1 if mode==0 else .72)
+            guesses = detection.changes(np.concatenate(features), .72 if mode==1 else 1)
             cuts = [m for m in guesses if any(a+1500<=m<=b-1500 for a,b in spans)]
             spans = list(regions(db, threshold, gap, marks+cuts))
-            (folder/'estimates.txt').write_text(''.join(f'{m}\n' for m in cuts))
-        if not spans:
-            raise ValueError('No sound above the threshold. Try a lower dB setting.')
-        exports = list(naming.tracks(folder, spans, first_number, title_first))
-        if not exports:
-            raise ValueError('All detected tracks were labelled Advertisement. No files exported.')
+    if not spans:
+        raise ValueError('No sound above the threshold. Try a lower dB setting.')
+    exports = list(naming.tracks(folder, spans, first_number, title_first, aligned=aligned))
+    return exports,cuts
+
+
+def split(folder, threshold=-48, gap=1.2, mode=HYBRID, output='wav', first_number=1, title_first=False, mp3_dir=None, progress=None, exported_paths=None, tolerance=5):
+    exports,cuts = analyze(folder,threshold,gap,mode,first_number,title_first,tolerance)
+    if cuts is not None:
+        (folder/'estimates.txt').write_text(''.join(f'{m}\n' for m in cuts))
+    if not exports:
+        raise ValueError('All detected tracks were labelled Advertisement. No files exported.')
+    with (folder/'session.pcm').open('rb') as src:
         if output == 'mp3' and mp3_dir:
             dest = Path(mp3_dir)
             if not dest.is_dir():

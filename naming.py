@@ -29,7 +29,7 @@ def filename_stem(number, title, artist, title_first=False):
     return f'{number:03} - ' + ' - '.join(filter(None, fields))
 
 
-def tracks(folder, spans, first_number=1, title_first=False):
+def load_events(folder):
     events = {}
     path = folder/'songs.jsonl'
     if path.exists():
@@ -40,14 +40,21 @@ def tracks(folder, spans, first_number=1, title_first=False):
                     events[item['tick']] = item['title'], item['artist'], item.get('album','')
             except (ValueError, KeyError, TypeError):
                 continue
+    return events
+
+
+def tracks(folder, spans, first_number=1, title_first=False, *, aligned=None):
+    events = load_events(folder)
     previous_end = 0
     index = first_number - 1
     for start,end in spans:
         # Accept updates during the preceding gap or shortly after the onset.
         # Never carry a stale title across a silence-only split.
-        ticks = [t for t in events if previous_end <= t < end and t <= start+60]
+        if aligned is not None:
+            tick = aligned[(start,end)]
+        else:
+            tick = max((t for t in events if previous_end <= t < end and t <= start+60),default=None)
         previous_end = end
-        tick = max(ticks,default=None)
         title, artist, album = events.get(tick, ('','',''))
         if title.strip().casefold() == 'advertisement':
             continue

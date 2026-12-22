@@ -136,3 +136,17 @@ class QtOffline(unittest.TestCase):
             self.assertEqual(w.source.currentData(),'44')
             w.set_state('idle')
             w.offline = True
+
+    def test_hybrid_choices(self):
+        w = self.w
+        self.assertEqual(w.mode.currentText(),'Hybrid')
+        self.assertEqual(w.options()['tolerance'],5)
+        w.tolerance.setValue(3.5)
+        w.mode.setCurrentIndex(audio.LEGACY)
+        self.assertFalse(w.tolerance.isEnabled())
+        restored = qt_app.Studio(self.root,offline=True)
+        self.assertEqual(restored.options()['mode'],audio.LEGACY)
+        restored.mode.setCurrentIndex(audio.HYBRID)
+        self.assertTrue(restored.tolerance.isEnabled())
+        self.assertEqual(restored.options()['tolerance'],3.5)
+        restored.close()
