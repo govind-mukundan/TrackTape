@@ -46,7 +46,7 @@ class FirefoxIsolation(unittest.TestCase):
                  node(3,'Stream/Output/Audio','Chrome'),node(4,'Stream/Output/Audio','Firefox'),
                  node(5,'Stream/Input/Audio','Firefox'),{'info':{'output-node-id':4,'input-node-id':1}}]
         dump.return_value = json.dumps(nodes)
-        self.assertEqual(virtual.follow_firefox(),2)
+        self.assertEqual(virtual.follow_browser('Firefox'),2)
         run.assert_called_once()
         self.assertEqual(run.call_args.args[0][3:6],['2','target.object',virtual.NAME])
 
@@ -54,5 +54,6 @@ class FirefoxIsolation(unittest.TestCase):
         import listening
         with TemporaryDirectory() as d, patch.object(listening,'CONFIG',Path(d)/'prefs.json'):
             for mode in ('existing','dedicated'):
-                listening.save(False,1.2,-48,0,firefox_mode=mode)
+                listening.save(False,1.2,-48,0,firefox_mode=mode,chrome_mode='dedicated')
+                self.assertEqual(listening.load()['chrome_mode'],'dedicated')
                 self.assertEqual(listening.load()['firefox_mode'],mode)

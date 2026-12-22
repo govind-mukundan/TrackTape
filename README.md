@@ -23,9 +23,16 @@ Use Split again with higher sensitivity for missed audio changes, or Player chan
 
 Test the player integration with `dbus-run-session -- python3 check_player.py`.
 
-## Record only the music browser
+## Chrome routing
 
-Click **Open music browser • Chrome** before starting a recording. TrackTape creates and selects TrackTape Virtual Output. Keep your usual Ubuntu output as the system default. With no physical speakers, Other Apps (silent) takes the place of Dummy Output. Use the new Chrome window only for music. All tabs in its separate profile share the output. Logins are saved separately in ~/.config/tracktape-chrome.
+- **Existing Chrome • all tabs** → **Route Chrome** uses your signed-in Chrome windows. Audio from all Chrome tabs and profiles can be recorded. Keep unrelated tabs quiet. Allow about a second for new streams to move.
+- **Dedicated Chrome • separate login** → **Open Chrome** launches the isolated profile described below. This is the default.
+
+Chrome and Firefox remember separate choices. Select one browser per session. Restart TrackTape before switching browsers or modes.
+
+### Dedicated Chrome window
+
+Click **Open Chrome** before starting a recording. TrackTape creates and selects TrackTape Virtual Output. Keep your usual Ubuntu output as the system default. With no physical speakers, Other Apps (silent) takes the place of Dummy Output. Use the new Chrome window only for music. All tabs in its separate profile share the output. Logins are saved separately in ~/.config/tracktape-chrome.
 
 Play a few seconds to check the meter after pressing Start recording. Close the music browser before quitting TrackTape. The virtual devices disappear on exit and a still-playing browser may fall back to your speakers. Reopen the music browser from TrackTape each session. If you disconnect your normal speakers, check the system default again before recording.
 

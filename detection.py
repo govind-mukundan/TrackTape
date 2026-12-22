@@ -66,8 +66,9 @@ def _watch(folder, stop, position, profile, covers):
             else:
                 names = [player]
             for name in names:
-                if profile == 'existing-firefox':
-                    if not name.lower().startswith('org.mpris.mediaplayer2.firefox'):
+                if profile in ('existing-firefox','existing-chrome'):
+                    browser = profile.split('-')[1]
+                    if name.lower().split('.')[3] != browser:
                         continue
                 elif profile:
                     pid = call('org.freedesktop.DBus','/org/freedesktop/DBus',

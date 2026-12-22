@@ -85,7 +85,18 @@ def owns_profile(pid, profile):
                for flag, value in zip(args,args[1:]))
 
 
-def follow_firefox():
+def matches_browser(props, browser_name):
+    app = props.get('application.name','').casefold()
+    binary = os.path.basename(props.get('application.process.binary','')).casefold()
+    if browser_name == 'Firefox':
+        return app == 'firefox' or binary == 'firefox'
+    if browser_name == 'Chrome':
+        return (app in ('google chrome','chrome','google-chrome') or
+                binary in ('chrome','google-chrome','google-chrome-stable'))
+    return False
+
+
+def follow_browser(browser_name):
     nodes = json.loads(subprocess.check_output(['pw-dump']))
     destinations = set()
     streams = set()
@@ -95,14 +106,12 @@ def follow_firefox():
         props = info.get('props', {})
         if props.get('node.name') == NAME and props.get('media.class') == 'Audio/Sink':
             destinations.add(node['id'])
-        if props.get('media.class') == 'Stream/Output/Audio' and (
-                props.get('application.name','').lower() == 'firefox' or
-                props.get('application.process.binary') == 'firefox'):
+        if props.get('media.class') == 'Stream/Output/Audio' and matches_browser(props,browser_name):
             streams.add(node['id'])
         if 'output-node-id' in info:
             links.add((info['output-node-id'], info['input-node-id']))
     if not destinations:
-        raise RuntimeError('Virtual speaker unavailable. Click Route Firefox again.')
+        raise RuntimeError(f'Virtual speaker unavailable. Click Route {browser_name} again.')
     for stream in streams:
         if not any((stream, dest) in links for dest in destinations):
             subprocess.run(['pw-metadata','-n','default',str(stream),'target.object',NAME,'Spa:String'],
