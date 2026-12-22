@@ -38,3 +38,7 @@ Click **Route Firefox to TrackTape** and start playback in Firefox. This selects
 Click **Route Firefox to TrackTape** each session. Keep TrackTape Virtual Output selected for recording. Switch **Listen through Echo Dot** on or off before or during capture. The switch sends a copy of the virtual output to Echo Dot-6BU and leaves other apps and the recording alone. Audio playing directly to the Echo bypasses the switch.
 
 Listening starts off on first use. TrackTape remembers the switch, quiet gap, threshold and detection mode in ~/.config/tracktape/settings.json. If listening is enabled, TrackTape waits for both the virtual speaker and the paired Echo Dot and retries after disconnection. Closing TrackTape stops monitoring. Pause Firefox first to prevent playback moving to the default speaker.
+
+### Late player updates
+
+When a qualifying quiet gap already separates two songs, TrackTape ignores a player change within the first second of the new song if the signal stays above the threshold through that change. This prevents a late notification from cutting off the intro. Manual marks always take priority. A genuine track shorter than a second after a gap may need a manual mark.

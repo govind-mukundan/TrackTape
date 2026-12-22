@@ -47,13 +47,27 @@ def regions(db, threshold, gap, markers):
             yield max(start, int(part[0])-10), min(end, int(part[-1])+11)
 
 
+def player_cuts(db, threshold, gap, manual, reported):
+    """Discard late player updates that duplicate a quiet-gap split."""
+    active = np.flatnonzero(db >= threshold)
+    starts = active[1:][np.diff(active)-1 >= round(gap*50)]
+    for m in reported:
+        if not 0 < m < len(db) or any(abs(m-u) <= 150 for u in manual):
+            continue
+        i = np.searchsorted(starts, m) - 1
+        # Require uninterrupted sound from a real post-gap onset through
+        # the marker. Keep isolated markers in gapless music and manual cuts.
+        if i >= 0 and m-starts[i] <= 50 and np.all(db[starts[i]:m+1] >= threshold):
+            continue
+        yield m
+
+
 def split(folder, threshold=-48, gap=1.2, mode=0):
     raw = folder/'session.pcm'
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
     player = folder/'player.txt'
     reported = list(map(int,player.read_text().split())) if player.exists() and mode != 3 else []
-    marks += [m for m in reported if all(abs(m-u)>150 for u in marks)]
     estimate = mode in (0,1) and not reported
     chunks, features = [], []
     with raw.open('rb') as src:
@@ -64,6 +78,8 @@ def split(folder, threshold=-48, gap=1.2, mode=0):
         if not chunks:
             raise ValueError('No audio received. Check the selected output.')
         db = np.concatenate(chunks)
+        if reported:
+            marks = marks + list(player_cuts(db, threshold, gap, marks, reported))
         spans = list(regions(db, threshold, gap, marks))
         if features:
             guesses = detection.changes(np.concatenate(features), 1 if mode==0 else .72)
