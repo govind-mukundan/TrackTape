@@ -32,3 +32,22 @@ class Naming(unittest.TestCase):
             self.assertNotIn('/',first)
             self.assertEqual(second,'Track 002.wav')
             self.assertEqual(naming.fields({'xesam:artist':['A','B']}),('','A, B'))
+
+    def test_ad_filter_preserves_audio_and_numbering(self):
+        import wave
+        import mp3
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            parts = [bytes([0,i])*audio.BLOCK*50 for i in (10,20,30)]
+            (folder/'session.pcm').write_bytes(b''.join(parts))
+            (folder/'player.txt').write_text('100 200')
+            for i,title in enumerate(['First',' ADVERTISEMENT ','Advertisement Song']):
+                naming.save(folder,i*100,title,'Band')
+            dest,count = audio.split(folder)
+            self.assertEqual(count,2)
+            with wave.open(str(dest/'002 - Band - Advertisement Song.wav')) as w:
+                self.assertEqual(w.readframes(w.getnframes()),parts[2])
+            dest,count = audio.split(folder,output='mp3')
+            self.assertEqual(count,2)
+            self.assertTrue((dest/'002 - Band - Advertisement Song.mp3').read_bytes().startswith(
+                mp3.tags('Advertisement Song','Band',2)))

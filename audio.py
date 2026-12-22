@@ -91,13 +91,16 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
             (folder/'estimates.txt').write_text(''.join(f'{m}\n' for m in cuts))
         if not spans:
             raise ValueError('No sound above the threshold. Try a lower dB setting.')
+        exports = list(naming.tracks(folder, spans))
+        if not exports:
+            raise ValueError('All detected tracks were labelled Advertisement. No files exported.')
         dest = folder/'Tracks'
         i = 1
         while dest.exists():
             i += 1
             dest = folder/f'Tracks {i}'
         dest.mkdir()
-        for index, (track, (a,b)) in enumerate(zip(naming.tracks(folder, spans), spans),1):
+        for index, ((a,b), track) in enumerate(exports,1):
             stem, title, artist, album, tick = track
             src.seek(a*BLOCK)
             chunks = read_blocks(src, (b-a)*BLOCK)
@@ -109,7 +112,7 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav'):
                     out.setparams((2,2,RATE,0,'NONE',''))
                     for buf in chunks:
                         out.writeframesraw(buf)
-    return dest, len(spans)
+    return dest, len(exports)
 
 
 def read_blocks(src, remaining):

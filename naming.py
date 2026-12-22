@@ -33,19 +33,23 @@ def tracks(folder, spans):
             except (ValueError, KeyError, TypeError):
                 continue
     previous_end = 0
-    for index, (start,end) in enumerate(spans,1):
+    index = 0
+    for start,end in spans:
         # Accept updates during the preceding gap or shortly after the onset.
         # Never carry a stale title across a silence-only split.
         ticks = [t for t in events if previous_end <= t < end and t <= start+60]
         previous_end = end
         tick = max(ticks,default=None)
         title, artist, album = events.get(tick, ('','',''))
+        if title.strip().casefold() == 'advertisement':
+            continue
+        index += 1
         t, a = clean(title,140), clean(artist,80)
         label = f'{a} - {t}' if a else t
         stem = f'{index:03} - {label}' if t else f'Track {index:03}'
-        yield stem, title, artist, album if isinstance(album,str) else '', tick
+        yield (start,end), (stem, title, artist, album if isinstance(album,str) else '', tick)
 
 
 def filenames(folder, spans):
-    for stem, *_ in tracks(folder, spans):
+    for _, (stem, *_) in tracks(folder, spans):
         yield stem+'.wav'
