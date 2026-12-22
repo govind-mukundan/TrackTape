@@ -150,3 +150,54 @@ class QtOffline(unittest.TestCase):
         self.assertTrue(restored.tolerance.isEnabled())
         self.assertEqual(restored.options()['tolerance'],3.5)
         restored.close()
+
+    def test_custom_numbering(self):
+        w = self.w
+        out = self.root/'Music'
+        out.mkdir()
+        w.set_directory(str(out))
+        self.assertEqual(w.first.value(),1)
+        for name in ('004 - Track.mp3','Track 104.MP3','019 - Title.mp3','888.wav','song 999.mp3'):
+            (out/name).touch()
+        (out/'900.mp3').mkdir()
+        w.set_directory(str(out))
+        self.assertEqual(w.first.value(),105)
+        w.first.setValue(40)
+        self.assertFalse(w.auto_number.isChecked())
+        w.set_directory(str(self.root))
+        self.assertEqual(w.first.value(),40)
+        w.auto_number.click()
+        self.assertEqual(w.first.value(),1)
+        w.set_directory(str(out))
+        self.assertEqual(w.first.value(),105)
+        w.format.setCurrentIndex(1)
+        self.assertEqual(w.first.value(),40)
+        w.format.setCurrentIndex(0)
+        self.assertEqual(w.first.value(),105)
+        restored = qt_app.Studio(self.root,offline=True)
+        self.assertTrue(restored.auto_number.isChecked())
+        self.assertEqual(restored.first.value(),105)
+        restored.close()
+
+    def test_auto_rechecks_folder_and_tag_on_export(self):
+        w = self.w
+        folder = self.root/'sample'
+        folder.mkdir()
+        (folder/'session.pcm').write_bytes(b'\x00\x20'*audio.BLOCK*50)
+        naming.save(folder,0,'Song','Band')
+        w.folder = folder
+        out = self.root/'Music'
+        out.mkdir()
+        w.set_directory(str(out))
+        (out/'104 - Latest.mp3').touch()
+        w.export()
+        self.wait(lambda:w.state=='idle')
+        track = out/'105 - Band - Song.mp3'
+        self.assertTrue(track.exists(),w.status.text())
+        self.assertIn('105'.encode('utf-16'),track.read_bytes())
+        self.assertEqual(w.first.value(),106)
+        self.assertIn('106 - ',w.preview.text())
+        w.set_directory(str(self.root/'missing'))
+        w.export()
+        self.assertEqual(w.state,'idle')
+        self.assertIn('Cannot determine',w.status.text())

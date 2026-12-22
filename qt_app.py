@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QUrl, QLockFile, QStandardPaths
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QGridLayout, QLabel, QComboBox, QSpinBox, QDoubleSpinBox, QPushButton, QFrame,
+    QGridLayout, QLabel, QCheckBox, QComboBox, QSpinBox, QDoubleSpinBox, QPushButton, QFrame,
     QTabWidget, QProgressBar, QFileDialog, QListWidget, QSizePolicy, QMessageBox)
 import audio
 import listening
@@ -238,13 +238,17 @@ class Studio(QWidget):
         self.gap = number(.4,30,p.get('gap',1.2),' s',True)
         self.threshold = number(-90,-10,p.get('threshold',-48),' dBFS')
         self.format = combo(['MP3 • 320 kbps','WAV • lossless'],int(p.get('output')=='wav'))
-        self.first = number(1,99999,p.get('first_number',1))
+        self.manual_first = p.get('first_number',1)
+        self.first = number(1,999999999,self.manual_first)
+        self.auto_number = QCheckBox('Auto')
+        self.auto_number.setChecked(p.get('auto_number',True))
+        self.auto_number.setToolTip('Continue after the highest MP3 filename number. Edit Start at to override.')
         self.order = combo(['Artist – Track name','Track name – Artist'],int(p.get('title_first',False)))
         self.tolerance = number(0,15,p.get('tolerance',5),' s',True)
         self.tolerance.setToolTip('Search either side of each player change for a quiet gap')
         row(layout,label('Song detection'),self.mode,label('Tolerance ±'),self.tolerance)
         row(layout,label('Quiet gap'),self.gap,None,label('Threshold'),self.threshold)
-        row(layout,label('Format'),self.format,label('Start at'),self.first)
+        row(layout,label('Format'),self.format,label('Start at'),self.first,self.auto_number)
         self.path = label('')
         self.path.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         self.choose = button('Browse…',self.choose_directory)
@@ -254,9 +258,13 @@ class Studio(QWidget):
         self.preview = label('','muted')
         layout.addWidget(self.preview)
         layout.addStretch()
-        for box in (self.mode,self.format,self.order):
+        self.refresh_number()
+        self.auto_number.toggled.connect(self.toggle_numbering)
+        self.format.currentIndexChanged.connect(self.numbering_changed)
+        self.first.valueChanged.connect(self.override_number)
+        for box in (self.mode,self.order):
             box.currentIndexChanged.connect(self.changed)
-        for spin in (self.first,self.threshold,self.gap,self.tolerance):
+        for spin in (self.threshold,self.gap,self.tolerance):
             spin.valueChanged.connect(self.changed)
 
     def build_history(self):
@@ -324,7 +332,42 @@ class Studio(QWidget):
 
     def set_directory(self,path):
         self.mp3_dir = path
+        self.numbering_changed()
+
+    def override_number(self,value):
+        self.manual_first = value
+        if self.format.currentIndex()==0:
+            self.auto_number.blockSignals(True)
+            self.auto_number.setChecked(False)
+            self.auto_number.blockSignals(False)
+        self.number_error = ''
         self.changed()
+
+    def toggle_numbering(self,enabled):
+        if not enabled:
+            self.manual_first = self.first.value()
+        self.numbering_changed()
+
+    def numbering_changed(self):
+        self.refresh_number()
+        self.changed()
+
+    def refresh_number(self):
+        use_folder = self.format.currentIndex()==0 and bool(self.mp3_dir)
+        self.auto_number.setVisible(use_folder)
+        self.auto_number.setEnabled(use_folder)
+        self.number_error = ''
+        value = self.manual_first
+        if use_folder and self.auto_number.isChecked():
+            try:
+                value = naming.next_mp3_number(self.mp3_dir)
+                if value > self.first.maximum():
+                    raise ValueError('Next track number exceeds the supported range.')
+            except (OSError, ValueError) as exc:
+                self.number_error = f'Cannot determine next track number • {exc}'
+        self.first.blockSignals(True)
+        self.first.setValue(value)
+        self.first.blockSignals(False)
 
     def options(self):
         return dict(threshold=self.threshold.value(),gap=self.gap.value(),mode=self.mode.currentIndex(),tolerance=self.tolerance.value(),
@@ -335,7 +378,7 @@ class Studio(QWidget):
         self.tolerance.setEnabled(self.mode.currentIndex()==audio.HYBRID)
         options = self.options()
         stem = naming.filename_stem(options['first_number'],'Track name','Artist',options['title_first'])
-        self.preview.setText(f"Example   {stem}.{options['output']}")
+        self.preview.setText(self.number_error or f"Example   {stem}.{options['output']}")
         custom = options['output']=='mp3'
         self.choose.setEnabled(custom)
         self.reset_dir.setEnabled(custom and bool(self.mp3_dir))
@@ -348,6 +391,7 @@ class Studio(QWidget):
     def changed(self):
         self.preview_name()
         prefs = dict(self.options(),dark=self.dark,listen=bool(self.speaker),
+                     first_number=self.manual_first,auto_number=self.auto_number.isChecked(),
                      speaker=self.speaker,speaker_label=self.speaker_name)
         for name,(box,_) in self.routes.items():
             prefs[name.lower()+'_mode'] = 'dedicated' if box.currentIndex() else 'existing'
@@ -520,6 +564,13 @@ class Studio(QWidget):
             self.export()
 
     def export(self):
+        # Recheck even if files were added during a long recording.
+        self.refresh_number()
+        self.preview_name()
+        if self.number_error:
+            self.set_state('idle')
+            self.status.setText(self.number_error)
+            return
         self.set_state('saving')
         self.bar.setRange(0,0)
         self.status.setText('Finding track boundaries…')
@@ -531,6 +582,8 @@ class Studio(QWidget):
         self.status.setText(f'Exporting track {index} of {total}')
 
     def exported(self,path,count,error):
+        self.refresh_number()
+        self.preview_name()
         self.set_state('idle')
         self.history_refresh()
         if error:

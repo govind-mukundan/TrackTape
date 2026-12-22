@@ -1,6 +1,7 @@
 """Local player metadata, timed in the same 20 ms units as player.txt."""
 import json
 import re
+from pathlib import Path
 
 
 def fields(meta):
@@ -19,6 +20,18 @@ def save(folder, tick, title, artist, album=''):
 def clean(text, budget):
     text = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', ' ', text)
     return ' '.join(text.split()).encode('utf8')[:budget].decode('utf8','ignore').strip(' .')
+
+
+def next_mp3_number(directory):
+    """Find the next filename prefix, including TrackTape's untitled files."""
+    highest = 0
+    for path in Path(directory).iterdir():
+        if path.suffix.casefold() != '.mp3' or not path.is_file():
+            continue
+        match = re.match(r'^(?:track\s+)?([0-9]+)(?=$|[ ._–—-])', path.stem, re.I)
+        if match:
+            highest = max(highest, int(match[1]))
+    return highest + 1
 
 
 def filename_stem(number, title, artist, title_first=False):

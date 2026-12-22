@@ -45,6 +45,12 @@ Pause playback before quitting. The virtual speaker disappears when TrackTape cl
 - Hybrid detection follows the player’s song changes and uses nearby quiet gaps to refine their timing. See below for fallbacks and limitations.
 - Sessions live in `~/Music/TrackTape`. The original 48 kHz, 16-bit stereo PCM recording takes about 691 MB per hour and is retained for reprocessing. A 320 kbps MP3 export adds about 144 MB per hour. Session metadata, including song titles, is stored locally.
 
+## Automatic numbering
+
+Choose an MP3 folder under **Detection & export**. With **Auto** checked, **Start at** uses the highest numbered MP3 filename in that folder plus one. For example, both `104 - Artist - Song.mp3` and `Track 104.mp3` suggest 105. Empty folders start at 1. The scan ignores subfolders, unnumbered names and other file types. It uses filenames only, so old or missing ID3 tags cannot change the sequence.
+
+Edit **Start at** to override Auto. TrackTape remembers the override until you check **Auto** again. Automatic numbering refreshes on folder selection, before export and after export. Both filenames and MP3 track tags use the chosen sequence. WAV and session-folder exports keep manual numbering.
+
 ## Hybrid and Legacy detection
 
 **Hybrid** replaces the previous Automatic selection. With a complete title timeline, each player change starts a new interval. The splitter looks for a qualifying quiet gap within the tolerance (default ±5 seconds, adjustable from 0 to 15). It keeps the original timestamp when there is no matching gap, preserves internal pauses, and omits entire intervals titled “Advertisement”. A nearby manual mark takes precedence. Other manual marks split the interval without discarding its title.
