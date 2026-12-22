@@ -1,4 +1,27 @@
-# TrackTape
+# TrackTape Qt preview
+
+This worktree contains the PySide6 desktop app on branch `ui/pyside6`. The original GTK launcher remains available as `./TrackTape`. Finish any recording and close the other version before switching. Both use the same audio devices, browser profiles and session folders.
+
+Run `./TrackTape-Qt` here. This Ubuntu worktree has a local virtual environment. To recreate it with system NumPy, PyGObject and Pillow available, run
+
+```sh
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install -r requirements-qt.txt
+```
+
+The current backend requires Linux PipeWire, WirePlumber, MPRIS and libmp3lame. Windows capture and routing remain future work. Qt initially reads GTK preferences, then keeps its own changes in `qt.json` beside the GTK settings.
+
+- **Audio & browsers** lets you choose the source, listening output and existing or dedicated browser. Start recording switches to Stop & split. Mark track adds a boundary. The deck shows player metadata during capture, independent L/R peaks and a warning after five seconds below −60 dBFS.
+- **Detection & export** controls splitting, export format, MP3 folder, numbering and naming. During export the bar counts completed tracks.
+- **Recordings** selects the session for Split again. Double-click an exported file to open it with the default player. History includes session subfolders and custom exports indexed by this version in `qt-exports.json`. Older external exports have no index.
+- **Compact** hides the tabs and bottom actions. Expand to change listening or review history.
+
+Run `.venv/bin/python -m unittest discover` for offline checks. The separate check scripts use live services and are outside this suite. The previews use simulated data.
+
+[Audio controls](previews/routing.png) · [Dark theme](previews/recording.png) · [Export options](previews/settings.png)
+
+## Original GTK version and shared features
+
 
 Run `./TrackTape` in this directory on Ubuntu with PipeWire, GTK 4, Python GI and NumPy. This PC already has these dependencies.
 

@@ -70,7 +70,7 @@ def player_cuts(db, threshold, gap, manual, reported):
         yield m
 
 
-def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False, mp3_dir=None):
+def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, title_first=False, mp3_dir=None, progress=None, exported_paths=None):
     raw = folder/'session.pcm'
     markers = folder/'marks.txt'
     marks = list(map(int, markers.read_text().split())) if markers.exists() else []
@@ -111,17 +111,22 @@ def split(folder, threshold=-48, gap=1.2, mode=0, output='wav', first_number=1, 
                 dest = folder/f'Tracks {i}'
             dest.mkdir()
         for index, ((a,b), track) in enumerate(exports,first_number):
+            if progress:
+                progress(index-first_number+1, len(exports))
             stem, title, artist, album, tick = track
             src.seek(a*BLOCK)
             chunks = read_blocks(src, (b-a)*BLOCK)
             if output == 'mp3':
-                mp3.encode(dest/(stem+'.mp3'),chunks,RATE,title,artist,index,
+                saved = mp3.encode(dest/(stem+'.mp3'),chunks,RATE,title,artist,index,
                            album,artwork.read(folder,tick))
             else:
                 with wave.open(str(dest/(stem+'.wav')), 'wb') as out:
                     out.setparams((2,2,RATE,0,'NONE',''))
                     for buf in chunks:
                         out.writeframesraw(buf)
+                saved = dest/(stem+".wav")
+            if exported_paths is not None:
+                exported_paths.append(str(saved))
     return dest, len(exports)
 
 

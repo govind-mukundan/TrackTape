@@ -1,0 +1,138 @@
+"""Headless checks only. No real devices, browser, user settings or media."""
+import os
+os.environ['QT_QPA_PLATFORM']='offscreen'
+import io
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+import numpy as np
+from PySide6.QtWidgets import QApplication
+import qt_app
+import qt_engine
+import audio
+import naming
+
+
+class QtOffline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setStyle('Fusion')
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        guard = patch('subprocess.Popen',side_effect=AssertionError('Unexpected subprocess'))
+        guard.start()
+        self.addCleanup(guard.stop)
+        self.w = qt_app.Studio(self.root,offline=True)
+        self.w.source.addItem('TrackTape Virtual Output','44')
+        self.w.listener.addItem('Off')
+        self.w.set_state('idle')
+        self.w.show()
+        self.app.processEvents()
+
+    def tearDown(self):
+        self.w.close()
+
+    def wait(self,condition):
+        start = time.monotonic()
+        while not condition():
+            self.app.processEvents()
+            time.sleep(.01)
+            self.assertLess(time.monotonic()-start,5)
+
+    def test_deck(self):
+        w = self.w
+        w.toggle_compact()
+        self.assertTrue(w.tabs.isHidden())
+        w.toggle_compact()
+        self.assertFalse(w.tabs.isHidden())
+        w.folder = self.root
+        naming.save(self.root,0,'One','Artist','Collection')
+        w.engine.reset()
+        w.engine.last_sound -= 6
+        w.metadata_key = None
+        w.set_state('live')
+        w.tick()
+        self.assertTrue(w.warning.isVisible())
+        self.assertEqual(w.song.text(),'One')
+        self.assertTrue(w.listener.isEnabled())
+        self.assertFalse(w.source.isEnabled())
+        self.assertIn('Stop',w.record.text())
+        w.mark.click()
+        self.assertEqual((self.root/'marks.txt').read_text(),'0\n')
+        w.engine.last_sound = time.monotonic()
+        w.tick()
+        self.assertFalse(w.warning.isVisible())
+        self.assertFalse(w.close())
+        w.set_state('idle')
+
+    def test_preferences(self):
+        w = self.w
+        w.routes['Firefox'][0].setCurrentIndex(0)
+        self.assertEqual(w.routes['Firefox'][1].text(),'Route Firefox')
+        w.first.setValue(64)
+        w.order.setCurrentIndex(1)
+        w.theme.click()
+        w.set_directory(str(self.root))
+        restored = qt_app.Studio(self.root,offline=True)
+        self.assertEqual(restored.preview.text(),'Example   064 - Track name - Artist.mp3')
+        self.assertTrue(restored.dark)
+        self.assertEqual(restored.mp3_dir,str(self.root))
+        restored.close()
+
+    def test_capture_and_export(self):
+        w = self.w
+        folder = self.root/'sample'
+        out = self.root/'export'
+        out.mkdir()
+        w.set_directory(str(out))
+        w.first.setValue(64)
+        left = (12000*np.sin(np.arange(96000)*.05)).astype('<i2')
+        pcm = np.column_stack((left,left//4)).tobytes()
+        a,b = qt_engine.peaks(pcm)
+        self.assertAlmostEqual(a-b,12,delta=.1)
+        proc = Mock(stdout=io.BytesIO(pcm))
+        proc.poll.return_value = 0
+        def watch(path,*args):
+            naming.save(path,0,'Song','Artist')
+        w.folder = folder
+        w.set_state('live')
+        def simulated_capture(*args):
+            w.engine.stopping = True
+            return proc
+        with patch('audio.capture',simulated_capture),patch('detection.watch',watch):
+            w.engine.start(folder,'44',None)
+            self.wait(lambda:w.state=='idle')
+        self.assertTrue((out/'064 - Artist - Song.mp3').is_file(),w.status.text())
+        self.assertEqual(w.tracks.count(),1)
+        self.assertEqual(w.destination,out)
+        w.format.setCurrentIndex(1)
+        w.retry.click()
+        self.wait(lambda:w.state=='idle')
+        self.assertTrue((folder/'Tracks/064 - Artist - Song.wav').exists())
+
+    def test_simulated_routing(self):
+        w = self.w
+        devices = {'44':('tracktape_music','TrackTape Virtual Output'),
+                   '55':('usb','USB speaker')}
+        with patch('audio.output_devices',return_value=devices), \
+             patch.object(w.outputs,'start',return_value='44'), \
+             patch('virtual.follow_browser',return_value=1) as follow, \
+             patch.object(w.monitor,'update',return_value='Listening') as monitor:
+            w.offline = False  # The timer stays stopped, all device calls are mocks.
+            w.routes['Chrome'][0].setCurrentIndex(0)
+            w.routes['Chrome'][1].click()
+            self.assertEqual(w.profile,'existing-chrome')
+            follow.assert_called_with('Chrome')
+            w.set_state('live')
+            w.listener.setCurrentIndex(w.listener.findData('usb'))
+            w.pick_speaker()
+            monitor.assert_called_with('44','55','USB speaker')
+            self.assertEqual(w.source.currentData(),'44')
+            w.set_state('idle')
+            w.offline = True
