@@ -1,0 +1,46 @@
+"""Local player metadata, timed in the same 20 ms units as player.txt."""
+import json
+import re
+
+
+def fields(meta):
+    artists = meta.get('xesam:artist') or []
+    if isinstance(artists, str):
+        artists = [artists]
+    return (meta.get('xesam:title') or '').strip(), ', '.join(
+        a.strip() for a in artists if isinstance(a, str) and a.strip())
+
+
+def save(folder, tick, title, artist):
+    with (folder/'songs.jsonl').open('a', encoding='utf8') as f:
+        print(json.dumps(dict(tick=tick, title=title, artist=artist), ensure_ascii=False), file=f)
+
+
+def clean(text, budget):
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', ' ', text)
+    return ' '.join(text.split()).encode('utf8')[:budget].decode('utf8','ignore').strip(' .')
+
+
+def filenames(folder, spans):
+    events = {}
+    path = folder/'songs.jsonl'
+    if path.exists():
+        for line in path.read_text(encoding='utf8', errors='replace').splitlines():
+            try:
+                item = json.loads(line)
+                if type(item['tick']) is int:
+                    events[item['tick']] = clean(item['title'],140), clean(item['artist'],80)
+            except (ValueError, KeyError, TypeError):
+                continue
+    previous_end = 0
+    for index, (start,end) in enumerate(spans,1):
+        # Accept updates during the preceding gap or shortly after the onset.
+        # Never carry a stale title across a silence-only split.
+        ticks = [t for t in events if previous_end <= t < end and t <= start+60]
+        previous_end = end
+        title, artist = events[max(ticks)] if ticks else ('','')
+        if title:
+            label = f'{artist} - {title}' if artist else title
+            yield f'{index:03} - {label}.wav'
+        else:
+            yield f'Track {index:03}.wav'

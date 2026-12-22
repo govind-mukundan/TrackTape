@@ -1,3 +1,4 @@
+import naming
 import detection
 import json
 import subprocess
@@ -94,10 +95,10 @@ def split(folder, threshold=-48, gap=1.2, mode=0):
             i += 1
             dest = folder/f'Tracks {i}'
         dest.mkdir()
-        for index, (a,b) in enumerate(spans, 1):
+        for name, (a,b) in zip(naming.filenames(folder, spans), spans):
             src.seek(a*BLOCK)
             remaining = (b-a)*BLOCK
-            with wave.open(str(dest/f'Track {index:03}.wav'), 'wb') as out:
+            with wave.open(str(dest/name), 'wb') as out:
                 out.setparams((2,2,RATE,0,'NONE',''))
                 while remaining and (buf := src.read(min(remaining, BLOCK*500))):
                     out.writeframesraw(buf)

@@ -15,7 +15,7 @@ Run `python3 -m unittest` for offline tests. The optional `python3 check.py` pla
 
 ## Automatic song detection
 
-During capture TrackTape follows the first playing MPRIS player it finds. Keep other players paused. It saves change times in player.txt, not titles. A player can update early or late, and repeated titles may be missed. Timing is collected even if you choose Off so you can re-export later.
+During capture TrackTape follows the first playing MPRIS player it finds. Keep other players paused. It saves change times in player.txt and available title and artist information in songs.jsonl in the session folder. A player can update early or late, and repeated titles may be missed. Timing is collected even if you choose Off so you can re-export later.
 
 Automatic uses these times when present. Otherwise it compares the frequency balance and pitch content before and after possible cuts. Audio estimates require at least 30 seconds on either side and can mistake a section change for a new song. Crossfades stay mixed at the cut. Estimates are saved in estimates.txt in 20 ms units when analysis runs.
 
@@ -42,3 +42,7 @@ Listening starts off on first use. TrackTape remembers the switch, quiet gap, th
 ### Late player updates
 
 When a qualifying quiet gap already separates two songs, TrackTape ignores a player change within the first second of the new song if the signal stays above the threshold through that change. This prevents a late notification from cutting off the intro. Manual marks always take priority. A genuine track shorter than a second after a gap may need a manual mark.
+
+## Automatic filenames
+
+New recordings use the media information shared by the player during capture. Files are named `001 - Artist - Title.wav`, `001 - Title.wav` or `Track 001.wav` according to availability. Sites may report a page title or channel name. TrackTape saves this information locally even with song detection off. Split again uses the saved information. Earlier timestamp-only sessions retain numbered filenames.

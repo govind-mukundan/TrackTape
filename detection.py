@@ -1,3 +1,4 @@
+import naming
 import numpy as np
 
 # Half-second fingerprints: average normalized spectral energy plus pitch classes.
@@ -48,6 +49,7 @@ def watch(folder, stop, position, profile=None):
         return bus.call_sync(name,path,interface,method,args,None,
                              Gio.DBusCallFlags.NO_AUTO_START,500,None).unpack()[0]
     player = previous = pending = None
+    saved = None
     while not stop.is_set():
         try:
             if not player:
@@ -79,14 +81,25 @@ def watch(folder, stop, position, profile=None):
                 if not key:
                     continue
                 player = name
+                if previous is None:
+                    onset = position()
                 if previous is None or key==previous:
                     previous,pending = key,None
                 elif pending and pending[0]==key:
+                    onset = pending[1]
                     with (folder/'player.txt').open('a') as f:
                         print(pending[1],file=f)
                     previous,pending = key,None
                 else:
                     pending = (key,position())
+                if pending is None:
+                    song = (onset, *naming.fields(meta))
+                    if song != saved:
+                        try:
+                            naming.save(folder, *song)
+                        except OSError:
+                            pass  # Naming must never interrupt boundary detection.
+                        saved = song
                 break
         except GLib.Error:
             player = previous = pending = None
