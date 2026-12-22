@@ -109,3 +109,15 @@ TrackTape remembers the chosen starting number for each export. To continue a co
 With MP3 selected, click **Choose folder…** before recording or using **Split again**. TrackTape remembers the folder and writes MP3s directly there. **Open** shows that folder. **Use session** restores the default of creating a fresh Tracks folder inside the session. Existing filenames receive a suffix such as ` (2)` on the new copy. The track number stays the same.
 
 Raw recordings, metadata and WAV exports stay in the session folder. If an external drive is offline, reconnect it or choose a different folder and use **Split again**. Changing the destination leaves previous exports in place.
+
+### Firefox Snap live check (Qt)
+
+Dedicated Firefox uses a fresh PipeWire device name for each Qt session to avoid restoring unrelated streams previously assigned to the all-tabs output. The display name remains TrackTape Virtual Output.
+
+Run the app normally with `./TrackTape-Qt` in a desktop terminal. A restricted test runner can prevent snap-confine from starting Firefox. To run the opt-in integration check from Ubuntu's desktop user session, close TrackTape first and run this from the Qt worktree.
+
+```sh
+systemd-run --user --wait --pipe --collect --same-dir "$PWD/.venv/bin/python" -u "$PWD/check_qt_live.py" --firefox
+```
+
+This opens a temporary Firefox profile, plays two generated tones from a loopback-only local page, checks routing, metadata and export, then removes the test files. Autoplay is enabled only in the disposable profile. No changes to Snap permissions are required.

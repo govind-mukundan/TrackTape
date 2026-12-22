@@ -57,3 +57,12 @@ class FirefoxIsolation(unittest.TestCase):
                 listening.save(False,1.2,-48,0,firefox_mode=mode,chrome_mode='dedicated')
                 self.assertEqual(listening.load()['chrome_mode'],'dedicated')
                 self.assertEqual(listening.load()['firefox_mode'],mode)
+
+    @patch('virtual.subprocess.Popen')
+    def test_private_output_avoids_remembered_routes(self, launch):
+        with TemporaryDirectory() as d:
+            sink = virtual.private_sink()
+            self.assertNotEqual(sink,virtual.NAME)
+            self.assertNotEqual(sink,virtual.private_sink())
+            virtual.firefox(Path(d),sink=sink)
+            self.assertEqual(launch.call_args.kwargs['env']['PULSE_SINK'],sink)

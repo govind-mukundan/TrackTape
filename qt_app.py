@@ -405,7 +405,13 @@ class Studio(QWidget):
         if self.offline:
             return
         try:
-            serial = self.outputs.start()
+            private_firefox = name=='Firefox' and self.routes[name][0].currentIndex()==1
+            if private_firefox:
+                if not hasattr(self,'firefox_sink'):
+                    self.firefox_sink = virtual.private_sink()
+                serial = self.outputs.start(self.firefox_sink)
+            else:
+                serial = self.outputs.start()
             self.armed = True
             self.poll(select=serial)
             if self.source.currentData()!=serial:
@@ -416,7 +422,7 @@ class Studio(QWidget):
                 text = f'All {name} tabs routed. Keep unrelated tabs silent.'
             elif name=='Firefox':
                 self.profile = virtual.firefox_profile()
-                self.browser_process = virtual.firefox(self.profile)
+                self.browser_process = virtual.firefox(self.profile,sink=self.firefox_sink)
                 text = 'Use the dedicated Firefox profile for playback.'
             else:
                 self.profile = Path.home()/'.config'/'tracktape-chrome'

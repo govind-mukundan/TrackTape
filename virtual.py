@@ -17,6 +17,11 @@ def sinks():
     return result
 
 
+def private_sink():
+    # Never reuse a previously remembered all-tabs target for a private profile.
+    return f'{NAME}_private_{os.urandom(8).hex()}'
+
+
 class Outputs:
     def __init__(self):
         self.clients = []
@@ -34,13 +39,13 @@ class Outputs:
                 return
         raise RuntimeError('Could not create '+label)
 
-    def start(self):
+    def start(self, name=NAME):
         current = sinks()
-        if NAME not in current:
+        if name not in current:
             if not set(current)-{"auto_null","tracktape_other"} and "tracktape_other" not in current:
                 self.create('tracktape_other','Other Apps (silent)',500)
-            self.create(NAME,LABEL,1)
-        return sinks()[NAME]
+            self.create(name,LABEL,1)
+        return sinks()[name]
 
     def close(self):
         for proc in reversed(self.clients):
@@ -63,12 +68,12 @@ def firefox_profile():
     return Path.home()/'.config'/'tracktape-firefox'
 
 
-def firefox(profile, url='about:blank'):
+def firefox(profile, url='about:blank', sink=NAME):
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     executable = '/snap/bin/firefox' if Path('/snap/bin/firefox').exists() else 'firefox'
     return subprocess.Popen([executable, '-no-remote', '-new-instance', '-profile',
                              str(profile), url],
-                            env=dict(os.environ, PULSE_SINK=NAME),
+                            env=dict(os.environ, PULSE_SINK=sink),
                             stdout=subprocess.DEVNULL)
 
 
