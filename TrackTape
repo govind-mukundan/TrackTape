@@ -1,0 +1,288 @@
+#!/usr/bin/python3
+import os
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+import gi
+gi.require_version('Gtk','4.0')
+from gi.repository import Gtk, GLib, Gio
+import virtual
+import listening
+import audio
+import detection
+
+ROOT = Path.home()/'Music'/'TrackTape'
+
+
+class Recorder(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='TrackTape', default_width=480)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.set_child(box)
+        for edge in ('start','end','top','bottom'):
+            getattr(box,'set_margin_'+edge)(24)
+
+        def row():
+            line = Gtk.Box(spacing=8)
+            box.append(line)
+            return line
+
+        def button(line, label, action):
+            b = Gtk.Button(label=label, hexpand=True)
+            b.connect('clicked', action)
+            line.append(b)
+            return b
+
+        box.append(Gtk.Label(label='Speaker output', xalign=0, css_classes=['heading']))
+        line = row()
+        self.sink = Gtk.DropDown(hexpand=True)
+        line.append(self.sink)
+        self.refresh = button(line,'Refresh',self.scan)
+        self.outputs = virtual.Outputs()
+        self.firefox_timer = None
+        self.firefox = button(row(),'Route Firefox to TrackTape',self.route_firefox)
+        self.music = button(row(),'Open music browser • Chrome',self.launch_music)
+        self.profile = Path.home()/'.config'/'tracktape-chrome'
+        self.monitor = listening.Monitor()
+        prefs = listening.load()
+        line = row()
+        line.append(Gtk.Label(label='Listen through Echo Dot',hexpand=True,xalign=0))
+        self.listen = Gtk.Switch(active=prefs['listen'],valign=Gtk.Align.CENTER)
+        line.append(self.listen)
+        self.listen_status = Gtk.Label(xalign=0,css_classes=['dim-label'])
+        box.append(self.listen_status)
+        self.clock = Gtk.Label(label='00:00:00',css_classes=['title-1'])
+        box.append(self.clock)
+        self.meter = Gtk.ProgressBar()
+        box.append(self.meter)
+        line = row()
+        self.record = button(line,'Start recording',self.toggle)
+        self.record.add_css_class('suggested-action')
+        self.mark = button(line,'Mark next track',self.add_mark)
+        box.append(Gtk.Separator())
+        line = row()
+        line.append(Gtk.Label(label='Quiet gap (s)'))
+        self.gap = Gtk.SpinButton.new_with_range(.4,30,.1)
+        self.gap.set_value(prefs['gap'])
+        line.append(self.gap)
+        line.append(Gtk.Label(label='Threshold (dBFS)', hexpand=True))
+        self.limit = Gtk.SpinButton.new_with_range(-90,-10,1)
+        self.limit.set_value(prefs['threshold'])
+        line.append(self.limit)
+        box.append(Gtk.Label(label='Song detection • in addition to quiet gaps', xalign=0))
+        self.detect = Gtk.DropDown.new_from_strings([
+            'Automatic • player or audio analysis', 'Automatic • more sensitive audio analysis',
+            'Player changes only', 'Off • gaps and manual marks only'])
+        self.detect.set_selected(prefs['mode'])
+        box.append(self.detect)
+        self.status = Gtk.Label(wrap=True,max_width_chars=48,xalign=0)
+        box.append(self.status)
+        line = row()
+        self.retry = button(line,'Split again',self.export)
+        self.open = button(line,'Open session',self.show_folder)
+        self.folder = next(iter(sorted(ROOT.glob('*/session.pcm'),reverse=True)),None)
+        if self.folder:
+            self.folder = self.folder.parent
+        self.busy = False
+        self.connect('close-request',self.closing)
+        self.scan()
+        self.save_error = ''
+        self.listen.connect('notify::active',self.preferences_changed)
+        self.gap.connect('value-changed',self.preferences_changed)
+        self.limit.connect('value-changed',self.preferences_changed)
+        self.detect.connect('notify::selected',self.preferences_changed)
+        self.update_listening()
+        self.listen_timer = GLib.timeout_add_seconds(2,self.update_listening)
+
+    def preferences_changed(self,*_):
+        try:
+            listening.save(self.listen.get_active(),self.gap.get_value(),
+                           self.limit.get_value(),self.detect.get_selected())
+            self.save_error = ''
+        except OSError:
+            self.save_error = ' • Settings could not be saved'
+        self.update_listening()
+
+    def update_listening(self):
+        try:
+            msg = self.monitor.update(self.listen.get_active())
+        except Exception:
+            msg = 'Cannot connect to audio service • retrying'
+        self.listen_status.set_text(msg+self.save_error)
+        return True
+
+    def route_firefox(self,*_):
+        try:
+            serial = self.outputs.start()
+            self.scan()
+            self.sink.set_selected(self.ids.index(serial))
+            if self.follow_firefox() and not self.firefox_timer:
+                self.firefox_timer = GLib.timeout_add_seconds(1,self.follow_firefox)
+        except Exception as e:
+            self.status.set_text(str(e))
+
+    def follow_firefox(self):
+        try:
+            count = virtual.follow_firefox()
+            if not self.busy:
+                self.status.set_text('Routing all Firefox playback. Keep other Firefox tabs quiet.'
+                                     if count else 'Waiting for playback in Firefox…')
+            return True
+        except Exception as e:
+            self.firefox_timer = None
+            self.status.set_text(str(e))
+            return False
+
+    def launch_music(self,*_):
+        if self.firefox_timer:
+            self.status.set_text('Restart TrackTape to switch from Firefox routing to Chrome.')
+            return
+        try:
+            serial = self.outputs.start()
+            self.scan()
+            self.sink.set_selected(self.ids.index(serial))
+            virtual.browser(self.profile)
+            self.status.set_text('Play music in the separate Chrome window. Keep Ubuntu’s default output unchanged.')
+        except Exception as e:
+            self.status.set_text(str(e))
+
+    def scan(self,*_):
+        previous = self.ids[self.sink.get_selected()] if hasattr(self,'ids') and self.sink.get_selected()<len(self.ids) else None
+        try:
+            devices = audio.outputs()
+            self.status.set_text('Select the output your player uses.' if devices else 'Connect speakers and refresh.')
+        except Exception as e:
+            devices = {}
+            self.status.set_text(str(e))
+        self.ids = list(devices)
+        self.sink.set_model(Gtk.StringList.new(list(devices.values())))
+        if previous in self.ids:
+            self.sink.set_selected(self.ids.index(previous))
+        self.mode('idle')
+
+    def mode(self,state):
+        self.busy = state != 'idle'
+        live = state == 'live'
+        for w in (self.firefox,self.music,self.refresh,self.sink,self.limit,self.gap,self.detect):
+            w.set_sensitive(not self.busy)
+        self.record.set_sensitive(live or (not self.busy and bool(self.ids)))
+        self.record.set_label('Stop and split' if live else 'Start recording')
+        self.mark.set_sensitive(live)
+        for w in (self.open,self.retry):
+            w.set_sensitive(bool(self.folder) and not self.busy)
+
+    def toggle(self,*_):
+        if self.busy:
+            self.mode('saving')
+            self.stopped = True
+            self.rec.terminate()
+            return
+        folder = ROOT/datetime.now().strftime('%Y-%m-%d %H-%M-%S-%f')
+        try:
+            folder.mkdir(parents=True)
+            with (folder/'capture.log').open('w') as log:
+                self.rec = audio.capture(self.ids[self.sink.get_selected()],log)
+        except Exception as e:
+            self.status.set_text(str(e))
+            return
+        self.folder = folder
+        self.count = self.level = 0
+        self.stopped = False
+        self.stop_watch = threading.Event()
+        profile = self.profile if self.sink.get_selected_item().get_string()==virtual.LABEL else None
+        if profile and self.firefox_timer:
+            profile = "firefox"
+        self.watcher = threading.Thread(target=detection.watch,
+            args=(folder,self.stop_watch,lambda: self.count//audio.BLOCK,profile))
+        self.watcher.start()
+        self.mode('live')
+        self.status.set_text('Recording all sounds on this output. Watch the meter during playback.')
+        self.timer = GLib.timeout_add(100,self.tick)
+        threading.Thread(target=self.read_audio).start()
+
+    def read_audio(self):
+        error = ''
+        try:
+            with (self.folder/'session.pcm').open('wb') as f:
+                while data := self.rec.stdout.read(audio.BLOCK*5):
+                    f.write(data)
+                    self.count += len(data)
+                    if len(data)==audio.BLOCK*5:
+                        self.level = max(0.,1+float(audio.levels(data).max())/60)
+        except Exception as e:
+            error = str(e)
+        finally:
+            self.stop_watch.set()
+            self.rec.stdout.close()
+            if self.rec.poll() is None:
+                self.rec.terminate()
+            self.rec.wait()
+            self.watcher.join()
+            GLib.idle_add(self.finished,error)
+
+    def tick(self):
+        s = self.count//(audio.RATE*audio.FRAME)
+        self.clock.set_text(f'{s//3600:02}:{s//60%60:02}:{s%60:02}')
+        self.meter.set_fraction(self.level)
+        return True
+
+    def add_mark(self,*_):
+        try:
+            with (self.folder/'marks.txt').open('a') as f:
+                print(self.count//audio.BLOCK,file=f)
+            self.status.set_text('Track boundary marked at '+self.clock.get_text())
+        except OSError as e:
+            self.status.set_text(str(e))
+
+    def finished(self,error):
+        GLib.source_remove(self.timer)
+        self.level = 0
+        self.tick()
+        if error or not self.stopped:
+            self.done(error or 'Output lost. Check capture.log and use Split again to recover the recording.')
+        else:
+            self.export()
+
+    def export(self,*_):
+        self.mode('saving')
+        self.status.set_text('Splitting recording…')
+        settings = self.limit.get_value(),self.gap.get_value(),self.detect.get_selected()
+        def work():
+            try:
+                dest,n = audio.split(self.folder,*settings)
+                msg = f'Saved {n} WAV file(s) in {dest.name}.'
+            except Exception as e:
+                msg = str(e)
+            GLib.idle_add(self.done,msg)
+        threading.Thread(target=work).start()
+
+    def done(self,msg):
+        self.status.set_text(msg)
+        self.mode('idle')
+
+    def show_folder(self,*_):
+        Gtk.FileLauncher.new(Gio.File.new_for_path(str(self.folder))).launch(self,None,None)
+
+    def closing(self,*_):
+        if self.busy:
+            self.status.set_text('Stop recording and wait for export before closing.')
+        if not self.busy:
+            if self.firefox_timer:
+                GLib.source_remove(self.firefox_timer)
+            GLib.source_remove(self.listen_timer)
+            self.monitor.stop()
+            self.outputs.close()
+        return self.busy
+
+
+def activate(app):
+    win = app.get_active_window() or Recorder(app)
+    win.present()
+    if os.environ.get('TRACKTAPE_SMOKE'):
+        GLib.timeout_add(600,app.quit)
+
+
+app = Gtk.Application(application_id='local.tracktape.Recorder')
+app.connect('activate',activate)
+sys.exit(app.run())

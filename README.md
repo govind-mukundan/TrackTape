@@ -1,0 +1,40 @@
+# TrackTape
+
+Run `./TrackTape` in this directory on Ubuntu with PipeWire, GTK 4, Python GI and NumPy. This PC already has these dependencies.
+
+1. Connect your speakers and select them in Ubuntu Sound settings. In TrackTape press Refresh and select that same output. Dummy Output is virtual.
+2. Start recording before playback. Check that the meter moves. All apps on the selected output are captured, including alerts. Stop and start a new session if you switch devices.
+3. Leave Song detection on Automatic for gapless or crossfaded playlists. Use Mark next track for known transitions if needed.
+4. Click Stop and split, then Open session. Tracks contains numbered stereo WAVs. Split again creates another folder with revised settings. After restarting the app these controls use the latest session.
+
+By default 1.2 seconds below −48 dBFS separates songs. If quiet passages are split, increase the gap or lower the threshold to −60. For missed gaps try 0.6 seconds or −40. Leading and trailing quiet audio is trimmed with up to 0.2 seconds of padding. Brief sounds can produce extra tracks.
+
+Sessions live in ~/Music/TrackTape. Allow about 1.4 GB per hour for the original and one export combined. Keep session.pcm for reprocessing (signed 16-bit little-endian stereo, 48 kHz). marks.txt stores positions in 20 ms units. Only record audio you have permission to copy.
+
+Run `python3 -m unittest` for offline tests. The optional `python3 check.py` plays and records test tones on Dummy Output only and discards its temporary files.
+
+## Automatic song detection
+
+During capture TrackTape follows the first playing MPRIS player it finds. Keep other players paused. It saves change times in player.txt, not titles. A player can update early or late, and repeated titles may be missed. Timing is collected even if you choose Off so you can re-export later.
+
+Automatic uses these times when present. Otherwise it compares the frequency balance and pitch content before and after possible cuts. Audio estimates require at least 30 seconds on either side and can mistake a section change for a new song. Crossfades stay mixed at the cut. Estimates are saved in estimates.txt in 20 ms units when analysis runs.
+
+Use Split again with higher sensitivity for missed audio changes, or Player changes only to avoid audio guesses. Off ignores both methods. All modes retain manual marks and quiet-gap detection. For a player that reports only some changes, automatic audio estimation is skipped for the entire session.
+
+Test the player integration with `dbus-run-session -- python3 check_player.py`.
+
+## Record only the music browser
+
+Click **Open music browser • Chrome** before starting a recording. TrackTape creates and selects TrackTape Virtual Output. Keep your usual Ubuntu output as the system default. With no physical speakers, Other Apps (silent) takes the place of Dummy Output. Use the new Chrome window only for music. All tabs in its separate profile share the output. Logins are saved separately in ~/.config/tracktape-chrome.
+
+Play a few seconds to check the meter after pressing Start recording. Close the music browser before quitting TrackTape. The virtual devices disappear on exit and a still-playing browser may fall back to your speakers. Reopen the music browser from TrackTape each session. If you disconnect your normal speakers, check the system default again before recording.
+
+## Existing Firefox window
+
+Click **Route Firefox to TrackTape** and start playback in Firefox. This selects the virtual speaker and follows all Firefox playback streams until TrackTape closes. Leave other Firefox tabs silent. New playback streams can take about a second to move, so start playback briefly and verify routing before recording. Pause playback before quitting. Use a fresh TrackTape session when switching between Chrome and Firefox.
+
+## Listen through Echo Dot
+
+Click **Route Firefox to TrackTape** each session. Keep TrackTape Virtual Output selected for recording. Switch **Listen through Echo Dot** on or off before or during capture. The switch sends a copy of the virtual output to Echo Dot-6BU and leaves other apps and the recording alone. Audio playing directly to the Echo bypasses the switch.
+
+Listening starts off on first use. TrackTape remembers the switch, quiet gap, threshold and detection mode in ~/.config/tracktape/settings.json. If listening is enabled, TrackTape waits for both the virtual speaker and the paired Echo Dot and retries after disconnection. Closing TrackTape stops monitoring. Pause Firefox first to prevent playback moving to the default speaker.

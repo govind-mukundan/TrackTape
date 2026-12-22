@@ -1,0 +1,81 @@
+import json
+import subprocess
+import time
+
+NAME = 'tracktape_music'
+LABEL = 'TrackTape Virtual Output'
+
+
+def sinks():
+    result = {}
+    for obj in json.loads(subprocess.check_output(['pw-dump'])):
+        p = (obj.get('info') or {}).get('props', {})
+        if p.get('media.class') == 'Audio/Sink':
+            result[p['node.name']] = str(p['object.serial'])
+    return result
+
+
+class Outputs:
+    def __init__(self):
+        self.clients = []
+
+    def create(self, name, label, priority):
+        proc = subprocess.Popen(['pw-cli'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True)
+        self.clients.append(proc)
+        proc.stdin.write('create-node adapter { factory.name=support.null-audio-sink '
+                         f'node.name={name} node.description="{label}" priority.session={priority} '
+                         'media.class=Audio/Sink node.virtual=true audio.position=[ FL FR ] }\n')
+        proc.stdin.flush()
+        for _ in range(20):
+            time.sleep(.08)
+            if name in sinks():
+                return
+        raise RuntimeError('Could not create '+label)
+
+    def start(self):
+        current = sinks()
+        if NAME not in current:
+            if not set(current)-{"auto_null","tracktape_other"} and "tracktape_other" not in current:
+                self.create('tracktape_other','Other Apps (silent)',500)
+            self.create(NAME,LABEL,1)
+        return sinks()[NAME]
+
+    def close(self):
+        for proc in reversed(self.clients):
+            proc.terminate()
+            proc.wait(timeout=3)
+            proc.stdin.close()
+        self.clients.clear()
+
+
+def browser(profile, url='about:blank'):
+    import os
+    return subprocess.Popen(['google-chrome', '--user-data-dir='+str(profile),
+                             '--no-first-run','--no-default-browser-check', '--new-window',url],
+                            env=dict(os.environ,PULSE_SINK=NAME),
+                            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+
+def follow_firefox():
+    nodes = json.loads(subprocess.check_output(['pw-dump']))
+    destinations = set()
+    streams = {}
+    links = set()
+    for node in nodes:
+        info = node.get('info') or {}
+        props = info.get('props', {})
+        if props.get('node.name') == NAME:
+            destinations.add(node['id'])
+        if props.get('media.class') == 'Stream/Output/Audio' and (
+                props.get('application.name','').lower() == 'firefox' or
+                props.get('application.process.binary') == 'firefox'):
+            streams[node['id']] = props.get('object.serial')
+        if 'output-node-id' in info:
+            links.add((info['output-node-id'], info['input-node-id']))
+    if not destinations:
+        raise RuntimeError('Virtual speaker unavailable. Click Route Firefox again.')
+    for stream in streams:
+        if not any((stream, dest) in links for dest in destinations):
+            subprocess.run(['pw-metadata','-n','default',str(stream),'target.object',NAME,'Spa:String'],
+                           check=True,stdout=subprocess.DEVNULL,timeout=2)
+    return len(streams)
