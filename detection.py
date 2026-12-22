@@ -68,7 +68,8 @@ def _watch(folder, stop, position, profile, covers):
             for name in names:
                 if profile in ('existing-firefox','existing-chrome'):
                     browser = profile.split('-')[1]
-                    if name.lower().split('.')[3] != browser:
+                    service = name.lower().split('.')[3]
+                    if service != browser and not (browser=='chrome' and service=='chromium'):
                         continue
                 elif profile:
                     pid = call('org.freedesktop.DBus','/org/freedesktop/DBus',

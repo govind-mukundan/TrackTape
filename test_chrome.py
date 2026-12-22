@@ -37,3 +37,9 @@ class ChromeRouting(unittest.TestCase):
             listening.save(False,1.2,-48,0,chrome_mode='existing',firefox_mode='dedicated')
             self.assertEqual(listening.load()['chrome_mode'],'existing')
             self.assertEqual(listening.load()['firefox_mode'],'dedicated')
+
+    @patch.object(Path,'read_bytes')
+    def test_rewritten_profile_argument(self,read):
+        read.return_value = b'/opt/google/chrome/chrome --user-data-dir=/tmp/music profile --no-first-run --no-default-browser-check --new-window about:blank\0'
+        self.assertTrue(virtual.owns_profile(123,Path('/tmp/music profile')))
+        self.assertFalse(virtual.owns_profile(123,Path('/tmp/music')))

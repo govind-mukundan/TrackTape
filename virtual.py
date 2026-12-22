@@ -63,11 +63,11 @@ def firefox_profile():
     return Path.home()/'.config'/'tracktape-firefox'
 
 
-def firefox(profile):
+def firefox(profile, url='about:blank'):
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     executable = '/snap/bin/firefox' if Path('/snap/bin/firefox').exists() else 'firefox'
     return subprocess.Popen([executable, '-no-remote', '-new-instance', '-profile',
-                             str(profile), 'about:blank'],
+                             str(profile), url],
                             env=dict(os.environ, PULSE_SINK=NAME),
                             stdout=subprocess.DEVNULL)
 
@@ -79,8 +79,15 @@ def owns_profile(pid, profile):
     except (OSError, TypeError, ValueError):
         return False
     path = os.fsencode(profile)
-    if b'--user-data-dir='+path in args:
+    chrome_arg = b'--user-data-dir='+path
+    if chrome_arg in args:
         return True
+    # Chrome rewrites argv into a single process title on some Linux builds.
+    # Only match our complete launcher prefix, including the option after the
+    # profile. Paths may contain spaces and similar directory names.
+    if args and os.path.basename(args[0].split(b' ',1)[0]) in (b'chrome',b'google-chrome'):
+        if args[0].partition(b' ')[2].startswith(chrome_arg+b' --no-first-run '):
+            return True
     return any(flag in (b'-profile', b'--profile') and value == path
                for flag, value in zip(args,args[1:]))
 
